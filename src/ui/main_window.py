@@ -61,6 +61,7 @@ from ui.widgets.history_drawer import (
     copy_file_to_clipboard,
     format_size_delta,
 )
+from ui.widgets.no_wheel import NoWheelComboBox
 from ui.widgets.options_panel import OptionsPanel
 from ui.widgets.queue_item import QueueItemWidget
 
@@ -162,7 +163,7 @@ class MainWindow(QMainWindow):
         self.history_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.history_btn.clicked.connect(self._toggle_history_drawer)
 
-        self.lang_combo = QComboBox()
+        self.lang_combo = NoWheelComboBox()
         self.lang_combo.setFixedWidth(96)
         self.lang_combo.setCursor(Qt.CursorShape.PointingHandCursor)
         for code, _full, short in get_translator().available_languages():
@@ -314,7 +315,7 @@ class MainWindow(QMainWindow):
         self.output_lbl.setStyleSheet("font-weight: 500; background: transparent;")
         out_row.addWidget(self.output_lbl)
 
-        self.output_mode_combo = QComboBox()
+        self.output_mode_combo = NoWheelComboBox()
         self.output_mode_combo.setFixedWidth(180)
         self.output_mode_combo.addItem("", "same_dir")
         self.output_mode_combo.addItem("", "custom_dir")

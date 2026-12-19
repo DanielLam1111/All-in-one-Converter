@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "all-in-one-converter"
-version = "1.1.0"
+version = "1.1.1"
 description = "Open-source universal Windows file format converter with GUI and right-click context menu integration"
 readme = "README.md"
 license = { text = "MIT" }

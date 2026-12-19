@@ -215,3 +215,45 @@ def test_ffmpeg_zip_extractor_and_history_helpers(tmp_path: Path, qapp) -> None:
     assert mime.hasImage()
     cb.clear()
     qapp.processEvents()
+
+
+def test_no_wheel_controls_ignore_scroll_events(qapp) -> None:
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from ui.widgets.no_wheel import NoWheelComboBox, NoWheelSlider, NoWheelSpinBox
+
+    def _make_wheel() -> QWheelEvent:
+        return QWheelEvent(
+            QPointF(5, 5),
+            QPointF(5, 5),
+            QPoint(0, 0),
+            QPoint(0, 120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+
+    combo = NoWheelComboBox()
+    combo.addItems(["A", "B", "C"])
+    combo.setCurrentIndex(0)
+    ev1 = _make_wheel()
+    combo.wheelEvent(ev1)
+    assert combo.currentIndex() == 0
+    assert not ev1.isAccepted()
+
+    slider = NoWheelSlider(Qt.Orientation.Horizontal)
+    slider.setRange(0, 100)
+    slider.setValue(50)
+    ev2 = _make_wheel()
+    slider.wheelEvent(ev2)
+    assert slider.value() == 50
+    assert not ev2.isAccepted()
+
+    spin = NoWheelSpinBox()
+    spin.setRange(0, 100)
+    spin.setValue(10)
+    ev3 = _make_wheel()
+    spin.wheelEvent(ev3)
+    assert spin.value() == 10
+    assert not ev3.isAccepted()

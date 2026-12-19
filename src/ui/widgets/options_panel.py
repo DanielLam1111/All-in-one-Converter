@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -15,11 +14,10 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
-    QSlider,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
+from ui.widgets.no_wheel import NoWheelComboBox, NoWheelSlider, NoWheelSpinBox
 
 from core.models import (
     BoolOption,
@@ -92,7 +90,7 @@ class DynamicOptionsForm(QWidget):
             elif isinstance(spec, ChoiceOption):
                 lbl = QLabel(tr(spec.label_key))
                 lbl.setStyleSheet("font-weight: 500;")
-                combo = QComboBox()
+                combo = NoWheelComboBox()
                 selected_idx = 0
                 for idx, (choice_val, choice_label) in enumerate(spec.choices):
                     combo.addItem(tr(choice_label), choice_val)
@@ -114,7 +112,7 @@ class DynamicOptionsForm(QWidget):
                 header_row.addStretch()
                 header_row.addWidget(val_lbl)
 
-                slider = QSlider(Qt.Orientation.Horizontal)
+                slider = NoWheelSlider(Qt.Orientation.Horizontal)
                 slider.setMinimum(spec.min_value)
                 slider.setMaximum(spec.max_value)
                 slider.setSingleStep(spec.step)
@@ -130,7 +128,7 @@ class DynamicOptionsForm(QWidget):
             elif isinstance(spec, IntOption):
                 lbl = QLabel(tr(spec.label_key))
                 lbl.setStyleSheet("font-weight: 500;")
-                spin = QSpinBox()
+                spin = NoWheelSpinBox()
                 spin.setMinimum(spec.min_value)
                 spin.setMaximum(spec.max_value)
                 spin.setSingleStep(spec.step)

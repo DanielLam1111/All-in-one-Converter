@@ -6,7 +6,6 @@ import sys
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -16,9 +15,9 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QSpinBox,
     QVBoxLayout,
 )
+from ui.widgets.no_wheel import NoWheelComboBox, NoWheelSpinBox
 
 from app.config import AppSettings, get_app_data_dir
 from core.ffmpeg_utils import find_ffmpeg
@@ -48,7 +47,7 @@ class SettingsDialog(QDialog):
         gen_form = QFormLayout(gen_group)
         gen_form.setSpacing(10)
 
-        self.lang_combo = QComboBox()
+        self.lang_combo = NoWheelComboBox()
         for code, full_name, _short in get_translator().available_languages():
             self.lang_combo.addItem(full_name, code)
         idx = self.lang_combo.findData(self._settings.language)
@@ -56,7 +55,7 @@ class SettingsDialog(QDialog):
             self.lang_combo.setCurrentIndex(idx)
         gen_form.addRow(tr("settings.language"), self.lang_combo)
 
-        self.theme_combo = QComboBox()
+        self.theme_combo = NoWheelComboBox()
         self.theme_combo.addItem(tr("settings.theme_dark"), "dark")
         self.theme_combo.addItem(tr("settings.theme_light"), "light")
         idx = self.theme_combo.findData(self._settings.theme)
@@ -70,12 +69,12 @@ class SettingsDialog(QDialog):
         conv_form = QFormLayout(conv_group)
         conv_form.setSpacing(10)
 
-        self.workers_spin = QSpinBox()
+        self.workers_spin = NoWheelSpinBox()
         self.workers_spin.setRange(1, 8)
         self.workers_spin.setValue(self._settings.max_workers)
         conv_form.addRow(tr("settings.max_workers"), self.workers_spin)
 
-        self.conflict_combo = QComboBox()
+        self.conflict_combo = NoWheelComboBox()
         self.conflict_combo.addItem(tr("settings.conflict_rename"), "rename")
         self.conflict_combo.addItem(tr("settings.conflict_overwrite"), "overwrite")
         self.conflict_combo.addItem(tr("settings.conflict_skip"), "skip")

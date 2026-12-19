@@ -3,7 +3,6 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -12,6 +11,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QVBoxLayout,
 )
+from ui.widgets.no_wheel import NoWheelComboBox
 
 from core.models import ConversionTask, FileCategory, TaskStatus
 from i18n.translator import tr
@@ -79,7 +79,7 @@ class QueueItemWidget(QFrame):
         self.target_label.setObjectName("MutedText")
         top_row.addWidget(self.target_label)
 
-        self.target_combo = QComboBox()
+        self.target_combo = NoWheelComboBox()
         self.target_combo.setFixedWidth(84)
         if target_formats:
             for fmt in target_formats:
