@@ -16,14 +16,14 @@ from ui.widgets.no_wheel import NoWheelComboBox
 from core.models import ConversionTask, FileCategory, TaskStatus
 from i18n.translator import tr
 
-CATEGORY_COLORS = {
-    FileCategory.IMAGE: "#10B981",     # Emerald
-    FileCategory.VIDEO: "#8B5CF6",     # Violet
-    FileCategory.AUDIO: "#F59E0B",     # Amber
-    FileCategory.DOCUMENT: "#F43F5E",  # Rose
-    FileCategory.ARCHIVE: "#06B6D4",   # Cyan
-    FileCategory.DATA: "#0EA5E9",      # Sky
-    FileCategory.UNKNOWN: "#64748B",   # Slate
+CATEGORY_ACCENTS = {
+    FileCategory.IMAGE: "#6CCB5F",     # Win11 muted green
+    FileCategory.VIDEO: "#9E8CFC",     # Soft violet
+    FileCategory.AUDIO: "#FCE100",     # Warm amber
+    FileCategory.DOCUMENT: "#FF99A4",  # Soft coral
+    FileCategory.ARCHIVE: "#60CDFF",   # Win11 cyan
+    FileCategory.DATA: "#4CC2FF",      # Soft sky
+    FileCategory.UNKNOWN: "#A0A0A0",   # Neutral grey
 }
 
 
@@ -48,14 +48,16 @@ class QueueItemWidget(QFrame):
         top_row = QHBoxLayout()
         top_row.setSpacing(10)
 
-        # Format color badge (upgraded to thumbnail automatically for images/videos/PDFs)
-        badge_color = CATEGORY_COLORS.get(task.file_info.category, "#64748B")
+        # Restrained Fluent format badge (upgraded to thumbnail automatically for images/videos/PDFs)
+        accent_color = CATEGORY_ACCENTS.get(task.file_info.category, "#A0A0A0")
         self.badge = QLabel(task.file_info.detected_format.upper() or "?")
         self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.badge.setFixedSize(56, 36)
+        self.badge.setFixedSize(54, 34)
         self.badge.setStyleSheet(
-            f"background-color: {badge_color}; color: #FFFFFF; font-weight: 700; "
-            f"font-size: 11px; border-radius: 6px; padding: 2px 4px;"
+            f"background-color: rgba(128, 128, 128, 28); color: {accent_color}; "
+            f"border: 1px solid rgba(128, 128, 128, 55); font-weight: 600; "
+            f"font-family: 'Cascadia Mono', 'Consolas', monospace; "
+            f"font-size: 10px; border-radius: 4px; padding: 2px 4px;"
         )
         top_row.addWidget(self.badge)
 
@@ -110,9 +112,9 @@ class QueueItemWidget(QFrame):
         self.down_btn.setFixedWidth(26)
         self.down_btn.clicked.connect(lambda: self.move_down_requested.emit(self.task.task_id))
 
-        self.open_btn = QPushButton("📂")
+        self.open_btn = QPushButton("↗")
         self.open_btn.setObjectName("SmallIconButton")
-        self.open_btn.setFixedWidth(28)
+        self.open_btn.setFixedWidth(26)
         self.open_btn.setVisible(False)
         self.open_btn.clicked.connect(lambda: self.open_output_requested.emit(self.task.task_id))
 
@@ -159,7 +161,7 @@ class QueueItemWidget(QFrame):
         self.badge.setText("")
         self.badge.setPixmap(scaled)
         self.badge.setStyleSheet(
-            "background-color: #0F172A; border: 1px solid #475569; border-radius: 6px; padding: 1px;"
+            "background-color: rgba(0, 0, 0, 40); border: 1px solid rgba(128, 128, 128, 60); border-radius: 4px; padding: 1px;"
         )
 
     def set_target_format_silent(self, target_format: str) -> None:

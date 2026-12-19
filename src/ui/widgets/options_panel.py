@@ -107,7 +107,7 @@ class DynamicOptionsForm(QWidget):
                 lbl = QLabel(tr(spec.label_key))
                 lbl.setStyleSheet("font-weight: 500;")
                 val_lbl = QLabel(f"{int(val)}{spec.suffix}")
-                val_lbl.setStyleSheet("font-weight: 600; color: #3B82F6;")
+                val_lbl.setStyleSheet("font-weight: 600; color: #9A9A9A;")
                 header_row.addWidget(lbl)
                 header_row.addStretch()
                 header_row.addWidget(val_lbl)

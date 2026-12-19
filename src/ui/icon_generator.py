@@ -25,10 +25,10 @@ def render_app_pixmap(size: int = 256) -> QPixmap:
     rect = QRectF(margin, margin, size - margin * 2, size - margin * 2)
     radius = size * 0.22
 
-    # Blue-indigo gradient rounded background
+    # Restrained Windows 11 Fluent blue gradient
     grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    grad.setColorAt(0.0, QColor("#3B82F6"))
-    grad.setColorAt(1.0, QColor("#1D4ED8"))
+    grad.setColorAt(0.0, QColor("#0078D4"))
+    grad.setColorAt(1.0, QColor("#005A9E"))
 
     bg_path = QPainterPath()
     bg_path.addRoundedRect(rect, radius, radius)

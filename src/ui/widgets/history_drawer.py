@@ -109,9 +109,8 @@ class _HistoryRowWidget(QFrame):
         self.copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.copy_btn.clicked.connect(lambda: self.copy_clicked.emit(self.entry.output_path))
 
-        self.open_btn = QPushButton("📂")
+        self.open_btn = QPushButton()
         self.open_btn.setObjectName("SmallIconButton")
-        self.open_btn.setFixedWidth(30)
         self.open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_btn.clicked.connect(lambda: self.open_clicked.emit(self.entry.output_path))
 
@@ -120,8 +119,8 @@ class _HistoryRowWidget(QFrame):
         self.retranslate_ui()
 
     def retranslate_ui(self) -> None:
-        self.copy_btn.setText(f"📋 {tr('history.copy_file')}")
-        self.open_btn.setToolTip(tr("history.open_folder"))
+        self.copy_btn.setText(tr("history.copy_file"))
+        self.open_btn.setText(tr("history.open_folder"))
 
 
 class HistoryDrawerWidget(QFrame):

@@ -22,12 +22,12 @@ class DropZoneWidget(QFrame):
         self.icon_label = QLabel("⇄")
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.icon_label.setStyleSheet(
-            "font-size: 46px; font-weight: 700; color: #3B82F6; background: transparent;"
+            "font-size: 36px; font-weight: 400; color: #888888; background: transparent;"
         )
 
         self.title_label = QLabel()
         self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title_label.setStyleSheet("font-size: 18px; font-weight: 600; background: transparent;")
+        self.title_label.setStyleSheet("font-size: 16px; font-weight: 600; background: transparent;")
 
         self.subtitle_label = QLabel()
         self.subtitle_label.setObjectName("MutedText")

@@ -66,6 +66,23 @@ from ui.widgets.options_panel import OptionsPanel
 from ui.widgets.queue_item import QueueItemWidget
 
 
+def _apply_win11_titlebar_theme(window: QMainWindow, dark: bool) -> None:
+    """Sync native Windows 11 title bar with Dark/Light mode via DWM API."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        hwnd = int(window.winId())
+        value = ctypes.c_int(1 if dark else 0)
+        # DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Win10 2004+ / Win11)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            hwnd, 20, ctypes.byref(value), ctypes.sizeof(value)
+        )
+    except Exception:
+        pass
+
+
 def _reveal_in_explorer(path: Path) -> None:
     try:
         if os.name == "nt":
@@ -164,10 +181,10 @@ class MainWindow(QMainWindow):
         self.history_btn.clicked.connect(self._toggle_history_drawer)
 
         self.lang_combo = NoWheelComboBox()
-        self.lang_combo.setFixedWidth(96)
+        self.lang_combo.setFixedWidth(86)
         self.lang_combo.setCursor(Qt.CursorShape.PointingHandCursor)
         for code, _full, short in get_translator().available_languages():
-            self.lang_combo.addItem(f"🌐 {short}", code)
+            self.lang_combo.addItem(short, code)
         lang_idx = self.lang_combo.findData(self.settings.language)
         if lang_idx >= 0:
             self.lang_combo.setCurrentIndex(lang_idx)
@@ -1037,6 +1054,7 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(get_stylesheet(self.settings.theme))
+        _apply_win11_titlebar_theme(self, dark=(self.settings.theme != "light"))
         self._retranslate_ui()
 
     def _retranslate_ui(self) -> None:
