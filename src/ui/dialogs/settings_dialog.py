@@ -21,6 +21,7 @@ from ui.widgets.no_wheel import NoWheelComboBox, NoWheelSpinBox
 
 from app.config import AppSettings, get_app_data_dir
 from core.ffmpeg_utils import find_ffmpeg
+from i18n.tooltips import get_choice_tooltip, get_option_tooltip
 from i18n.translator import get_translator, tr
 from ui.dialogs.ffmpeg_download_dialog import FFmpegDownloadDialog
 from ui.icon_generator import ensure_ico_file
@@ -57,7 +58,10 @@ class SettingsDialog(QDialog):
 
         self.theme_combo = NoWheelComboBox()
         self.theme_combo.addItem(tr("settings.theme_dark"), "dark")
+        self.theme_combo.set_item_tooltip(0, get_choice_tooltip("theme", "dark", tr("settings.theme_dark")))
         self.theme_combo.addItem(tr("settings.theme_light"), "light")
+        self.theme_combo.set_item_tooltip(1, get_choice_tooltip("theme", "light", tr("settings.theme_light")))
+        self.theme_combo.set_base_tooltip(get_option_tooltip("theme", tr("settings.theme")))
         idx = self.theme_combo.findData(self._settings.theme)
         if idx >= 0:
             self.theme_combo.setCurrentIndex(idx)
@@ -72,12 +76,22 @@ class SettingsDialog(QDialog):
         self.workers_spin = NoWheelSpinBox()
         self.workers_spin.setRange(1, 8)
         self.workers_spin.setValue(self._settings.max_workers)
+        self.workers_spin.setToolTip(get_option_tooltip("max_workers", tr("settings.max_workers")))
         conv_form.addRow(tr("settings.max_workers"), self.workers_spin)
 
         self.conflict_combo = NoWheelComboBox()
-        self.conflict_combo.addItem(tr("settings.conflict_rename"), "rename")
-        self.conflict_combo.addItem(tr("settings.conflict_overwrite"), "overwrite")
-        self.conflict_combo.addItem(tr("settings.conflict_skip"), "skip")
+        for idx, (c_val, c_key) in enumerate(
+            [
+                ("rename", "settings.conflict_rename"),
+                ("overwrite", "settings.conflict_overwrite"),
+                ("skip", "settings.conflict_skip"),
+            ]
+        ):
+            self.conflict_combo.addItem(tr(c_key), c_val)
+            self.conflict_combo.set_item_tooltip(idx, get_choice_tooltip("conflict_policy", c_val, tr(c_key)))
+        self.conflict_combo.set_base_tooltip(
+            get_option_tooltip("conflict_policy", tr("settings.conflict_policy"))
+        )
         idx = self.conflict_combo.findData(self._settings.conflict_policy)
         if idx >= 0:
             self.conflict_combo.setCurrentIndex(idx)

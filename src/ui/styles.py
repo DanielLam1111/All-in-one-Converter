@@ -383,6 +383,16 @@ QSplitter::handle {
     background-color: transparent;
     width: 6px;
 }
+
+QToolTip {
+    background-color: #2C2C2C;
+    color: #F3F3F3;
+    border: 1px solid #4A4A4A;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: "Segoe UI Variable", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+    font-size: 12px;
+}
 """
 
 LIGHT_STYLESHEET = """
@@ -753,6 +763,16 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
 QSplitter::handle {
     background-color: transparent;
     width: 6px;
+}
+
+QToolTip {
+    background-color: #FFFFFF;
+    color: #1A1A1A;
+    border: 1px solid #D4D4D4;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: "Segoe UI Variable", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+    font-size: 12px;
 }
 """
 

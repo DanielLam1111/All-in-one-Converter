@@ -28,6 +28,8 @@ class Translator:
         if not base.is_dir():
             return
         for path in sorted(base.glob("*.json")):
+            if path.stem.startswith("tooltips_"):
+                continue
             code = path.stem
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))

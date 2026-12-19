@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from ui.widgets.no_wheel import NoWheelComboBox
 
 from core.models import ConversionTask, FileCategory, TaskStatus
+from i18n.tooltips import get_format_tooltip
 from i18n.translator import tr
 
 CATEGORY_ACCENTS = {
@@ -84,8 +85,9 @@ class QueueItemWidget(QFrame):
         self.target_combo = NoWheelComboBox()
         self.target_combo.setFixedWidth(84)
         if target_formats:
-            for fmt in target_formats:
+            for idx, fmt in enumerate(target_formats):
                 self.target_combo.addItem(fmt.upper(), fmt)
+                self.target_combo.set_item_tooltip(idx, get_format_tooltip(fmt))
             idx = self.target_combo.findData(task.target_format)
             if idx >= 0:
                 self.target_combo.setCurrentIndex(idx)
@@ -227,6 +229,10 @@ class QueueItemWidget(QFrame):
 
     def retranslate_ui(self) -> None:
         self.target_label.setText(tr("queue.target_label"))
+        for idx in range(self.target_combo.count()):
+            fmt = self.target_combo.itemData(idx)
+            if fmt:
+                self.target_combo.set_item_tooltip(idx, get_format_tooltip(str(fmt)))
         self.up_btn.setToolTip(tr("queue.move_up"))
         self.down_btn.setToolTip(tr("queue.move_down"))
         self.open_btn.setToolTip(tr("queue.open_output"))

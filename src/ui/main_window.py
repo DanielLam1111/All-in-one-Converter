@@ -47,6 +47,7 @@ from core.models import (
 )
 from core.preview import PreviewResult
 from core.worker import ConversionWorkerManager
+from i18n.tooltips import format_tooltip_html, get_choice_tooltip, get_option_tooltip
 from i18n.translator import get_translator, tr
 from ui.dialogs.ffmpeg_download_dialog import FFmpegDownloadDialog
 from ui.dialogs.merge_dialog import MergeDialog
@@ -183,8 +184,9 @@ class MainWindow(QMainWindow):
         self.lang_combo = NoWheelComboBox()
         self.lang_combo.setFixedWidth(86)
         self.lang_combo.setCursor(Qt.CursorShape.PointingHandCursor)
-        for code, _full, short in get_translator().available_languages():
+        for idx, (code, full_name, short) in enumerate(get_translator().available_languages()):
             self.lang_combo.addItem(short, code)
+            self.lang_combo.set_item_tooltip(idx, format_tooltip_html(full_name, code))
         lang_idx = self.lang_combo.findData(self.settings.language)
         if lang_idx >= 0:
             self.lang_combo.setCurrentIndex(lang_idx)
@@ -1076,6 +1078,15 @@ class MainWindow(QMainWindow):
         self.output_mode_combo.blockSignals(True)
         self.output_mode_combo.setItemText(0, tr("footer.output_same"))
         self.output_mode_combo.setItemText(1, tr("footer.output_custom"))
+        self.output_mode_combo.set_item_tooltip(
+            0, get_choice_tooltip("output_mode", "same_dir", tr("footer.output_same"))
+        )
+        self.output_mode_combo.set_item_tooltip(
+            1, get_choice_tooltip("output_mode", "custom_dir", tr("footer.output_custom"))
+        )
+        self.output_mode_combo.set_base_tooltip(
+            get_option_tooltip("output_mode", tr("footer.output_label").rstrip(":："))
+        )
         self.output_mode_combo.blockSignals(False)
 
         is_custom = self.settings.output_mode == "custom_dir"

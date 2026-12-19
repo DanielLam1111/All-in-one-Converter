@@ -29,6 +29,7 @@ from core.models import (
     TextOption,
 )
 from core.preview import PreviewResult
+from i18n.tooltips import get_choice_tooltip, get_option_tooltip
 from i18n.translator import tr
 
 
@@ -81,22 +82,33 @@ class DynamicOptionsForm(QWidget):
             c_layout = QVBoxLayout(container)
             c_layout.setContentsMargins(0, 0, 0, 0)
             c_layout.setSpacing(4)
+            opt_tip = get_option_tooltip(spec.key, tr(spec.label_key))
 
             if isinstance(spec, BoolOption):
                 cb = QCheckBox(tr(spec.label_key))
                 cb.setChecked(bool(val))
+                if opt_tip:
+                    cb.setToolTip(opt_tip)
                 cb.toggled.connect(lambda checked, k=spec.key: self._on_value_changed(k, checked))
                 c_layout.addWidget(cb)
             elif isinstance(spec, ChoiceOption):
                 lbl = QLabel(tr(spec.label_key))
                 lbl.setStyleSheet("font-weight: 500;")
+                if opt_tip:
+                    lbl.setToolTip(opt_tip)
                 combo = NoWheelComboBox()
                 selected_idx = 0
                 for idx, (choice_val, choice_label) in enumerate(spec.choices):
-                    combo.addItem(tr(choice_label), choice_val)
+                    label_text = tr(choice_label)
+                    combo.addItem(label_text, choice_val)
+                    c_tip = get_choice_tooltip(spec.key, choice_val, label_text)
+                    if c_tip:
+                        combo.set_item_tooltip(idx, c_tip)
                     if str(choice_val) == str(val):
                         selected_idx = idx
                 combo.setCurrentIndex(selected_idx)
+                if opt_tip:
+                    combo.set_base_tooltip(opt_tip)
                 combo.currentIndexChanged.connect(
                     lambda _i, c=combo, k=spec.key: self._on_value_changed(k, c.currentData())
                 )
@@ -117,6 +129,9 @@ class DynamicOptionsForm(QWidget):
                 slider.setMaximum(spec.max_value)
                 slider.setSingleStep(spec.step)
                 slider.setValue(int(val))
+                if opt_tip:
+                    lbl.setToolTip(opt_tip)
+                    slider.setToolTip(opt_tip)
 
                 def _on_slide(v: int, k: str = spec.key, vl: QLabel = val_lbl, suf: str = spec.suffix) -> None:
                     vl.setText(f"{v}{suf}")
@@ -135,6 +150,9 @@ class DynamicOptionsForm(QWidget):
                 if spec.suffix:
                     spin.setSuffix(f" {spec.suffix}")
                 spin.setValue(int(val))
+                if opt_tip:
+                    lbl.setToolTip(opt_tip)
+                    spin.setToolTip(opt_tip)
                 spin.valueChanged.connect(lambda v, k=spec.key: self._on_value_changed(k, v))
                 c_layout.addWidget(lbl)
                 c_layout.addWidget(spin)
@@ -144,6 +162,9 @@ class DynamicOptionsForm(QWidget):
                 edit = QLineEdit(str(val))
                 if spec.placeholder_key:
                     edit.setPlaceholderText(tr(spec.placeholder_key))
+                if opt_tip:
+                    lbl.setToolTip(opt_tip)
+                    edit.setToolTip(opt_tip)
                 edit.textChanged.connect(lambda text, k=spec.key: self._on_value_changed(k, text))
                 c_layout.addWidget(lbl)
                 c_layout.addWidget(edit)

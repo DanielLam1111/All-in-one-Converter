@@ -9,7 +9,7 @@ from i18n.translator import DEFAULT_LANGUAGE, get_translator
 
 APP_NAME = "All-in-one Converter"
 APP_ID = "AllInOneConverter"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 
 
 def get_app_data_dir() -> Path:
