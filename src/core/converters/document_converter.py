@@ -217,7 +217,7 @@ class DocumentConverter(BaseConverter):
     supported_inputs = {"pdf", "md", "txt", "html", "docx"}
 
     _target_map: dict[str, list[str]] = {
-        "pdf": ["png", "jpg", "txt"],
+        "pdf": ["png", "jpg", "txt", "pdf"],
         "md": ["html", "pdf", "txt", "docx"],
         "txt": ["pdf", "html", "md", "docx"],
         "html": ["pdf", "txt", "md"],
@@ -263,6 +263,28 @@ class DocumentConverter(BaseConverter):
                     default="",
                     placeholder_key="opt.page_range_placeholder",
                 )
+            )
+        elif src == "pdf" and tgt == "pdf":
+            opts.extend(
+                [
+                    ChoiceOption(
+                        key="pdf_compress_level",
+                        label_key="opt.pdf_compress_level",
+                        choices=[
+                            ("medium", "opt.pdf_comp_medium"),
+                            ("high", "opt.pdf_comp_high"),
+                            ("max", "opt.pdf_comp_max"),
+                            ("none", "opt.pdf_comp_none"),
+                        ],
+                        default="medium",
+                    ),
+                    TextOption(
+                        key="page_range",
+                        label_key="opt.page_range",
+                        default="",
+                        placeholder_key="opt.page_range_placeholder",
+                    ),
+                ]
             )
         elif tgt == "pdf":
             opts.append(
@@ -408,6 +430,49 @@ class DocumentConverter(BaseConverter):
                         if progress_callback:
                             progress_callback(int((i + 1) / total * 100))
                     output_path.write_text("\n\n".join(pages_text), encoding="utf-8")
+                    return [output_path]
+
+                if tgt == "pdf":
+                    page_indices = _parse_page_range(str(opts.get("page_range", "")), total)
+                    comp = str(opts.get("pdf_compress_level", "medium"))
+                    out_doc = pymupdf.open()
+                    try:
+                        if comp == "none":
+                            for step, idx in enumerate(page_indices):
+                                if cancel_event and cancel_event.is_set():
+                                    raise ConversionCancelledError("Conversion cancelled.")
+                                out_doc.insert_pdf(doc, from_page=idx, to_page=idx)
+                                if progress_callback:
+                                    progress_callback(int((step + 1) / len(page_indices) * 95))
+                            out_doc.save(
+                                str(output_path), garbage=4, deflate=True, clean=True
+                            )
+                        else:
+                            import io
+                            from PIL import Image
+
+                            dpi_map = {"medium": (150, 75), "high": (110, 55), "max": (72, 40)}
+                            dpi, quality = dpi_map.get(comp, (150, 75))
+                            mat = pymupdf.Matrix(dpi / 72.0, dpi / 72.0)
+                            for step, idx in enumerate(page_indices):
+                                if cancel_event and cancel_event.is_set():
+                                    raise ConversionCancelledError("Conversion cancelled.")
+                                src_page = doc[idx]
+                                pix = src_page.get_pixmap(matrix=mat, alpha=False)
+                                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                                buf = io.BytesIO()
+                                img.save(buf, format="JPEG", quality=quality, optimize=True)
+                                new_page = out_doc.new_page(
+                                    width=src_page.rect.width, height=src_page.rect.height
+                                )
+                                new_page.insert_image(new_page.rect, stream=buf.getvalue())
+                                if progress_callback:
+                                    progress_callback(int((step + 1) / len(page_indices) * 95))
+                            out_doc.save(str(output_path), garbage=4, deflate=True)
+                    finally:
+                        out_doc.close()
+                    if progress_callback:
+                        progress_callback(100)
                     return [output_path]
 
                 if tgt not in ("png", "jpg"):

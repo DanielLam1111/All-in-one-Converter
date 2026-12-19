@@ -2,13 +2,19 @@ from __future__ import annotations
 
 from pathlib import Path
 import threading
+from typing import Any
 
 from core.converters.audio_converter import (
     AUDIO_TARGET_FORMATS,
     build_audio_ffmpeg_args,
+    compute_trim_args_and_duration,
     get_audio_options,
 )
-from core.ffmpeg_utils import run_ffmpeg_with_progress
+from core.ffmpeg_utils import (
+    detect_gpu_h264_encoder,
+    parse_timestamp_seconds,
+    run_ffmpeg_with_progress,
+)
 from core.models import (
     ChoiceOption,
     ConversionError,
@@ -18,10 +24,12 @@ from core.models import (
     IntOption,
     OptionSpec,
     SliderOption,
+    TextOption,
 )
 from core.registry import BaseConverter, ProgressCallback
 
 VIDEO_TARGET_FORMATS = ["mp4", "mkv", "webm", "mov", "avi", "gif"]
+SNAPSHOT_TARGET_FORMATS = ["png", "jpg"]
 
 
 class VideoConverter(BaseConverter):
@@ -49,8 +57,8 @@ class VideoConverter(BaseConverter):
         video_targets = [fmt for fmt in VIDEO_TARGET_FORMATS if fmt != src]
         if src in VIDEO_TARGET_FORMATS:
             video_targets.append(src)
-        # Cross-category: allow extracting audio to any supported audio format
-        return video_targets + list(AUDIO_TARGET_FORMATS)
+        # Cross-category: extract audio or capture still frame snapshot (PNG/JPG)
+        return video_targets + list(AUDIO_TARGET_FORMATS) + list(SNAPSHOT_TARGET_FORMATS)
 
     def get_options(self, file_info: FileInfo, target_format: str) -> list[OptionSpec]:
         fmt = target_format.lower()
@@ -58,6 +66,40 @@ class VideoConverter(BaseConverter):
         # Cross-category video -> audio extraction
         if fmt in AUDIO_TARGET_FORMATS:
             return get_audio_options(fmt)
+
+        # Cross-category video -> still image snapshot
+        if fmt in SNAPSHOT_TARGET_FORMATS:
+            opts: list[OptionSpec] = [
+                TextOption(
+                    key="snapshot_time",
+                    label_key="opt.snapshot_time",
+                    default="",
+                    placeholder_key="opt.snapshot_placeholder",
+                ),
+                ChoiceOption(
+                    key="resolution",
+                    label_key="opt.resolution",
+                    choices=[
+                        ("original", "opt.keep_original"),
+                        ("1080", "1080p"),
+                        ("720", "720p"),
+                        ("480", "480p"),
+                    ],
+                    default="original",
+                ),
+            ]
+            if fmt == "jpg":
+                opts.append(
+                    SliderOption(
+                        key="quality",
+                        label_key="opt.quality",
+                        min_value=1,
+                        max_value=100,
+                        default=90,
+                        suffix="%",
+                    )
+                )
+            return opts
 
         # Video -> animated GIF
         if fmt == "gif":
@@ -84,6 +126,18 @@ class VideoConverter(BaseConverter):
                         ("320", "320 px"),
                     ],
                     default="480",
+                ),
+                TextOption(
+                    key="trim_start",
+                    label_key="opt.trim_start",
+                    default="",
+                    placeholder_key="opt.trim_placeholder",
+                ),
+                TextOption(
+                    key="trim_end",
+                    label_key="opt.trim_end",
+                    default="",
+                    placeholder_key="opt.trim_placeholder",
                 ),
             ]
 
@@ -112,7 +166,8 @@ class VideoConverter(BaseConverter):
             default_audio = "libmp3lame"
         else:
             codec_choices = [
-                ("libx264", "H.264 (AVC)"),
+                ("libx264", "H.264 (CPU / Universal)"),
+                ("auto_gpu", "opt.codec_auto_gpu"),
                 ("libx265", "H.265 (HEVC)"),
                 ("copy", "opt.stream_copy"),
             ]
@@ -201,71 +256,39 @@ class VideoConverter(BaseConverter):
                 choices=audio_choices,
                 default=default_audio,
             ),
+            TextOption(
+                key="trim_start",
+                label_key="opt.trim_start",
+                default="",
+                placeholder_key="opt.trim_placeholder",
+            ),
+            TextOption(
+                key="trim_end",
+                label_key="opt.trim_end",
+                default="",
+                placeholder_key="opt.trim_placeholder",
+            ),
         ]
 
-    def convert(
+    def _build_video_args(
         self,
-        task: ConversionTask,
+        input_path: Path,
         output_path: Path,
-        progress_callback: ProgressCallback | None = None,
-        cancel_event: threading.Event | None = None,
-        ffmpeg_path: str = "",
-    ) -> list[Path]:
-        fmt = task.target_format.lower()
-        opts = task.options
-        duration = task.file_info.metadata.get("duration")
-        dur_float = float(duration) if duration else None
-
-        # Cross-category video -> audio
-        if fmt in AUDIO_TARGET_FORMATS:
-            args = build_audio_ffmpeg_args(
-                input_path=task.file_info.path,
-                output_path=output_path,
-                target_format=fmt,
-                options=opts,
-                strip_video=True,
-            )
-            run_ffmpeg_with_progress(
-                args=args,
-                duration_sec=dur_float,
-                progress_callback=progress_callback,
-                cancel_event=cancel_event,
-                configured_ffmpeg_path=ffmpeg_path,
-            )
-            return [output_path]
-
-        # Video -> GIF
-        if fmt == "gif":
-            gif_fps = str(opts.get("gif_fps", "12"))
-            gif_w = str(opts.get("gif_width", "480"))
-            scale_expr = f"scale={gif_w}:-1:flags=lanczos," if gif_w != "original" else ""
-            vf = (
-                f"fps={gif_fps},{scale_expr}"
-                "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
-            )
-            args = ["-i", str(task.file_info.path), "-vf", vf, "-loop", "0", str(output_path)]
-            run_ffmpeg_with_progress(
-                args=args,
-                duration_sec=dur_float,
-                progress_callback=progress_callback,
-                cancel_event=cancel_event,
-                configured_ffmpeg_path=ffmpeg_path,
-            )
-            return [output_path]
-
-        if fmt not in VIDEO_TARGET_FORMATS:
-            raise ConversionError(f"Unsupported target video format: {fmt}")
-
-        args: list[str] = ["-i", str(task.file_info.path)]
+        fmt: str,
+        opts: dict[str, Any],
+        resolved_codec: str,
+        pre_trim: list[str],
+        post_trim: list[str],
+    ) -> list[str]:
+        args: list[str] = [*pre_trim, "-i", str(input_path), *post_trim]
         res = str(opts.get("resolution", "original"))
         fps = str(opts.get("fps", "original"))
-        vcodec = str(opts.get("video_codec", "libx264"))
+        vcodec = resolved_codec
 
         vf_filters: list[str] = []
         if res == "custom":
             cw = max(64, int(opts.get("custom_width", 1280)))
             ch = max(64, int(opts.get("custom_height", 720)))
-            # Ensure even dimensions for yuv420p compatibility
             cw -= cw % 2
             ch -= ch % 2
             vf_filters.append(f"scale={cw}:{ch}")
@@ -275,7 +298,6 @@ class VideoConverter(BaseConverter):
         if fps != "original":
             vf_filters.append(f"fps={fps}")
 
-        # Stream copy is incompatible with filters; fall back to libx264 if filters are active
         if vcodec == "copy" and vf_filters:
             vcodec = "libx264"
 
@@ -291,6 +313,15 @@ class VideoConverter(BaseConverter):
                 args.extend(["-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p"])
                 if vcodec == "libx265" and fmt in ("mp4", "mov"):
                     args.extend(["-tag:v", "hvc1"])
+            elif vcodec == "h264_nvenc":
+                nv_preset = {"ultrafast": "p1", "fast": "p3", "medium": "p4", "slow": "p6"}.get(
+                    preset, "p4"
+                )
+                args.extend(["-cq", str(crf), "-preset", nv_preset, "-pix_fmt", "yuv420p"])
+            elif vcodec == "h264_qsv":
+                args.extend(["-global_quality", str(crf), "-pix_fmt", "yuv420p"])
+            elif vcodec == "h264_amf":
+                args.extend(["-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf), "-pix_fmt", "yuv420p"])
             elif vcodec == "libvpx-vp9":
                 args.extend(["-crf", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p"])
             elif vcodec == "mpeg4":
@@ -313,10 +344,128 @@ class VideoConverter(BaseConverter):
             args.extend(["-movflags", "+faststart"])
 
         args.append(str(output_path))
+        return args
 
+    def convert(
+        self,
+        task: ConversionTask,
+        output_path: Path,
+        progress_callback: ProgressCallback | None = None,
+        cancel_event: threading.Event | None = None,
+        ffmpeg_path: str = "",
+    ) -> list[Path]:
+        fmt = task.target_format.lower()
+        opts = task.options
+        duration = task.file_info.metadata.get("duration")
+        dur_float = float(duration) if duration else None
+
+        # Cross-category video -> audio
+        if fmt in AUDIO_TARGET_FORMATS:
+            _, _, eff_dur = compute_trim_args_and_duration(opts, dur_float)
+            args = build_audio_ffmpeg_args(
+                input_path=task.file_info.path,
+                output_path=output_path,
+                target_format=fmt,
+                options=opts,
+                strip_video=True,
+            )
+            run_ffmpeg_with_progress(
+                args=args,
+                duration_sec=eff_dur,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+                configured_ffmpeg_path=ffmpeg_path,
+            )
+            return [output_path]
+
+        # Cross-category video -> still frame snapshot (PNG/JPG)
+        if fmt in SNAPSHOT_TARGET_FORMATS:
+            snap_ts = parse_timestamp_seconds(str(opts.get("snapshot_time", "")))
+            if snap_ts is None:
+                snap_ts = min(1.0, dur_float * 0.15) if dur_float and dur_float > 0.5 else 0.0
+            args = ["-ss", f"{snap_ts:.3f}", "-i", str(task.file_info.path), "-frames:v", "1"]
+            res = str(opts.get("resolution", "original"))
+            if res != "original":
+                args.extend(["-vf", f"scale=-2:{res}"])
+            if fmt == "jpg":
+                q = int(opts.get("quality", 90))
+                # Map 1..100 quality to FFmpeg q:v 31..2
+                qv = max(2, min(31, int(round(31 - (q / 100.0) * 29))))
+                args.extend(["-q:v", str(qv)])
+            args.append(str(output_path))
+            run_ffmpeg_with_progress(
+                args=args,
+                duration_sec=None,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+                configured_ffmpeg_path=ffmpeg_path,
+            )
+            return [output_path]
+
+        # Video -> GIF
+        if fmt == "gif":
+            pre_trim, post_trim, eff_dur = compute_trim_args_and_duration(opts, dur_float)
+            gif_fps = str(opts.get("gif_fps", "12"))
+            gif_w = str(opts.get("gif_width", "480"))
+            scale_expr = f"scale={gif_w}:-1:flags=lanczos," if gif_w != "original" else ""
+            vf = (
+                f"fps={gif_fps},{scale_expr}"
+                "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
+            )
+            args = [
+                *pre_trim,
+                "-i",
+                str(task.file_info.path),
+                *post_trim,
+                "-vf",
+                vf,
+                "-loop",
+                "0",
+                str(output_path),
+            ]
+            run_ffmpeg_with_progress(
+                args=args,
+                duration_sec=eff_dur,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+                configured_ffmpeg_path=ffmpeg_path,
+            )
+            return [output_path]
+
+        if fmt not in VIDEO_TARGET_FORMATS:
+            raise ConversionError(f"Unsupported target video format: {fmt}")
+
+        pre_trim, post_trim, eff_dur = compute_trim_args_and_duration(opts, dur_float)
+        requested_codec = str(opts.get("video_codec", "libx264"))
+
+        if requested_codec == "auto_gpu":
+            gpu_enc = detect_gpu_h264_encoder(ffmpeg_path)
+            if gpu_enc:
+                try:
+                    gpu_args = self._build_video_args(
+                        task.file_info.path, output_path, fmt, opts, gpu_enc, pre_trim, post_trim
+                    )
+                    run_ffmpeg_with_progress(
+                        args=gpu_args,
+                        duration_sec=eff_dur,
+                        progress_callback=progress_callback,
+                        cancel_event=cancel_event,
+                        configured_ffmpeg_path=ffmpeg_path,
+                    )
+                    return [output_path]
+                except ConversionError:
+                    # Seamless CPU fallback if GPU fails on an unusual stream/profile
+                    pass
+            resolved_codec = "libx264"
+        else:
+            resolved_codec = requested_codec
+
+        args = self._build_video_args(
+            task.file_info.path, output_path, fmt, opts, resolved_codec, pre_trim, post_trim
+        )
         run_ffmpeg_with_progress(
             args=args,
-            duration_sec=dur_float,
+            duration_sec=eff_dur,
             progress_callback=progress_callback,
             cancel_event=cancel_event,
             configured_ffmpeg_path=ffmpeg_path,

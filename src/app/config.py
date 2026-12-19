@@ -5,9 +5,11 @@ import json
 import os
 from pathlib import Path
 
+from i18n.translator import DEFAULT_LANGUAGE, get_translator
+
 APP_NAME = "All-in-one Converter"
 APP_ID = "AllInOneConverter"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 
 def get_app_data_dir() -> Path:
@@ -24,9 +26,21 @@ def get_settings_path() -> Path:
     return get_app_data_dir() / "settings.json"
 
 
+def get_clipboard_save_dir() -> Path:
+    """Return a user-accessible folder for saving pasted clipboard images."""
+    pictures = Path.home() / "Pictures" / APP_ID
+    try:
+        pictures.mkdir(parents=True, exist_ok=True)
+        return pictures
+    except OSError:
+        fallback = get_app_data_dir() / "Clipboard"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
 @dataclass
 class AppSettings:
-    language: str = "zh_TW"
+    language: str = DEFAULT_LANGUAGE
     theme: str = "dark"
     output_mode: str = "same_dir"  # "same_dir" or "custom_dir"
     custom_output_dir: str = ""
@@ -50,10 +64,9 @@ def load_settings(path: Path | None = None) -> AppSettings:
             return AppSettings()
         defaults = asdict(AppSettings())
         filtered = {k: raw.get(k, v) for k, v in defaults.items()}
-        # Sanitize bounds
         filtered["max_workers"] = max(1, min(8, int(filtered.get("max_workers", 2))))
-        if filtered["language"] not in ("zh_TW", "en"):
-            filtered["language"] = "zh_TW"
+        if not get_translator().has_language(str(filtered.get("language", ""))):
+            filtered["language"] = DEFAULT_LANGUAGE
         if filtered["theme"] not in ("dark", "light"):
             filtered["theme"] = "dark"
         if filtered["output_mode"] not in ("same_dir", "custom_dir"):

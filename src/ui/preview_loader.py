@@ -34,9 +34,9 @@ class AsyncPreviewLoader(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._pool = QThreadPool()
+        self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(2)
-        self._signals = _PreviewSignals()
+        self._signals = _PreviewSignals(self)
         self._signals.ready.connect(self.preview_ready)
 
     def request_preview(

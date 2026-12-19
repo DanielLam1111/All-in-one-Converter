@@ -90,13 +90,11 @@ def test_settings_and_i18n(tmp_path: Path) -> None:
     assert t.t("footer.convert_all") == "Convert All"
 
 
-def test_gui_main_window_smoke(tmp_path: Path, monkeypatch) -> None:
+def test_gui_main_window_smoke(tmp_path: Path, monkeypatch, qapp) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
     from ui.main_window import MainWindow
 
-    app = QApplication.instance() or QApplication([])
+    app = qapp
 
     img1 = tmp_path / "a.png"
     img2 = tmp_path / "b.png"
@@ -117,10 +115,21 @@ def test_gui_main_window_smoke(tmp_path: Path, monkeypatch) -> None:
     assert win._tasks[0].target_format == "jpg"
     assert "quality" in win._tasks[0].options
 
-    # Switch language live and ensure UI updates cleanly
-    win._toggle_language()
+    # Switch language live via language combo (zh_TW -> en -> ja) and ensure UI updates cleanly
+    en_idx = win.lang_combo.findData("en")
+    assert en_idx >= 0
+    win.lang_combo.setCurrentIndex(en_idx)
     assert win.settings.language == "en"
     assert win.convert_btn.text() == "Convert All"
+
+    ja_idx = win.lang_combo.findData("ja")
+    assert ja_idx >= 0
+    win.lang_combo.setCurrentIndex(ja_idx)
+    assert win.settings.language == "ja"
+    assert win.convert_btn.text() == "すべて変換"
+
+    # Switch back to English before running conversion checks
+    win.lang_combo.setCurrentIndex(en_idx)
 
     # 1. Convert ONLY the currently selected file -> should convert 1 file and remove it from queue
     from PySide6.QtCore import QEventLoop, QTimer
@@ -139,6 +148,7 @@ def test_gui_main_window_smoke(tmp_path: Path, monkeypatch) -> None:
     assert len(win._tasks) == 1
     assert win._tasks[0].file_info.path == img2.resolve()
     assert win._last_output_path is not None and win._last_output_path.is_file()
+    assert win.history_drawer.count == 1
 
     # 2. Convert remaining file via Convert All -> should stay in queue with COMPLETED status
     loop2 = QEventLoop()
@@ -157,16 +167,15 @@ def test_gui_main_window_smoke(tmp_path: Path, monkeypatch) -> None:
     app.processEvents()
 
 
-def test_gui_paste_from_clipboard(tmp_path: Path, monkeypatch) -> None:
+def test_gui_paste_from_clipboard(tmp_path: Path, monkeypatch, qapp) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
     from PySide6.QtCore import QMimeData, QUrl
     from PySide6.QtGui import QImage
     from PySide6.QtWidgets import QApplication
     from ui.main_window import MainWindow
 
-    app = QApplication.instance() or QApplication([])
+    app = qapp
     clipboard = QApplication.clipboard()
     win = MainWindow(AppSettings(language="zh_TW", theme="dark"))
 
@@ -179,7 +188,8 @@ def test_gui_paste_from_clipboard(tmp_path: Path, monkeypatch) -> None:
     assert win.paste_from_clipboard() >= 1
     assert len(win._tasks) == 1
 
-    # 2. Paste raw screenshot image (Win+Shift+S / Copy Image)
+    # 2. Paste raw screenshot image (Win+Shift+S / Copy Image) — redirect HOME so Pictures stays in tmp_path
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     qimg = QImage(80, 60, QImage.Format.Format_RGBA8888)
     qimg.fill(0xFF2563EB)
     clipboard.setImage(qimg)
@@ -194,5 +204,6 @@ def test_gui_paste_from_clipboard(tmp_path: Path, monkeypatch) -> None:
     assert win.paste_from_clipboard() >= 1
     assert len(win._tasks) == 3
 
+    clipboard.clear()
     win.close()
     app.processEvents()

@@ -22,7 +22,8 @@ from PySide6.QtWidgets import (
 
 from app.config import AppSettings, get_app_data_dir
 from core.ffmpeg_utils import find_ffmpeg
-from i18n.translator import tr
+from i18n.translator import get_translator, tr
+from ui.dialogs.ffmpeg_download_dialog import FFmpegDownloadDialog
 from ui.icon_generator import ensure_ico_file
 from win_integration.context_menu import (
     install_context_menu,
@@ -48,8 +49,8 @@ class SettingsDialog(QDialog):
         gen_form.setSpacing(10)
 
         self.lang_combo = QComboBox()
-        self.lang_combo.addItem("繁體中文 (Traditional Chinese)", "zh_TW")
-        self.lang_combo.addItem("English", "en")
+        for code, full_name, _short in get_translator().available_languages():
+            self.lang_combo.addItem(full_name, code)
         idx = self.lang_combo.findData(self._settings.language)
         if idx >= 0:
             self.lang_combo.setCurrentIndex(idx)
@@ -88,8 +89,12 @@ class SettingsDialog(QDialog):
         self.ffmpeg_edit.textChanged.connect(self._update_ffmpeg_status)
         browse_ff = QPushButton(tr("settings.browse"))
         browse_ff.clicked.connect(self._browse_ffmpeg)
+        self.download_ff_btn = QPushButton(tr("settings.ffmpeg_download"))
+        self.download_ff_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.download_ff_btn.clicked.connect(self._download_ffmpeg)
         ffmpeg_row.addWidget(self.ffmpeg_edit, stretch=1)
         ffmpeg_row.addWidget(browse_ff)
+        ffmpeg_row.addWidget(self.download_ff_btn)
         conv_form.addRow(tr("settings.ffmpeg_path"), ffmpeg_row)
 
         self.ffmpeg_status_label = QLabel()
@@ -150,6 +155,12 @@ class SettingsDialog(QDialog):
         )
         if file_path:
             self.ffmpeg_edit.setText(file_path)
+
+    def _download_ffmpeg(self) -> None:
+        dlg = FFmpegDownloadDialog(parent=self)
+        if dlg.exec() and dlg.installed_path:
+            self.ffmpeg_edit.setText("")
+            self._update_ffmpeg_status()
 
     def _update_ffmpeg_status(self) -> None:
         found = find_ffmpeg(self.ffmpeg_edit.text().strip())

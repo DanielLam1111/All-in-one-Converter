@@ -4,7 +4,7 @@ from pathlib import Path
 import threading
 from typing import Any
 
-from core.ffmpeg_utils import run_ffmpeg_with_progress
+from core.ffmpeg_utils import parse_timestamp_seconds, run_ffmpeg_with_progress
 from core.models import (
     ChoiceOption,
     ConversionError,
@@ -13,6 +13,7 @@ from core.models import (
     FileInfo,
     OptionSpec,
     SliderOption,
+    TextOption,
 )
 from core.registry import BaseConverter, ProgressCallback
 
@@ -106,7 +107,52 @@ def get_audio_options(target_format: str) -> list[OptionSpec]:
             default="original",
         )
     )
+    opts.extend(
+        [
+            TextOption(
+                key="trim_start",
+                label_key="opt.trim_start",
+                default="",
+                placeholder_key="opt.trim_placeholder",
+            ),
+            TextOption(
+                key="trim_end",
+                label_key="opt.trim_end",
+                default="",
+                placeholder_key="opt.trim_placeholder",
+            ),
+        ]
+    )
     return opts
+
+
+def compute_trim_args_and_duration(
+    options: dict[str, Any], source_duration: float | None
+) -> tuple[list[str], list[str], float | None]:
+    """Return (pre_input_args, post_input_args, effective_duration_sec)."""
+    start_sec = parse_timestamp_seconds(str(options.get("trim_start", "")))
+    end_sec = parse_timestamp_seconds(str(options.get("trim_end", "")))
+
+    if start_sec is not None and end_sec is not None and end_sec <= start_sec:
+        raise ConversionError("Trim end time must be greater than start time.")
+
+    pre_args: list[str] = []
+    post_args: list[str] = []
+    eff_dur = source_duration
+
+    if start_sec is not None:
+        pre_args.extend(["-ss", f"{start_sec:.3f}"])
+        if end_sec is not None:
+            seg = end_sec - start_sec
+            post_args.extend(["-t", f"{seg:.3f}"])
+            eff_dur = seg
+        elif source_duration is not None:
+            eff_dur = max(0.1, source_duration - start_sec)
+    elif end_sec is not None:
+        post_args.extend(["-t", f"{end_sec:.3f}"])
+        eff_dur = end_sec
+
+    return pre_args, post_args, eff_dur
 
 
 def build_audio_ffmpeg_args(
@@ -117,7 +163,8 @@ def build_audio_ffmpeg_args(
     strip_video: bool = True,
 ) -> list[str]:
     fmt = target_format.lower()
-    args: list[str] = ["-i", str(input_path)]
+    pre_trim, post_trim, _ = compute_trim_args_and_duration(options, None)
+    args: list[str] = [*pre_trim, "-i", str(input_path), *post_trim]
     if strip_video:
         args.append("-vn")
 
@@ -196,9 +243,12 @@ class AudioConverter(BaseConverter):
             strip_video=True,
         )
         duration = task.file_info.metadata.get("duration")
+        _, _, eff_dur = compute_trim_args_and_duration(
+            task.options, float(duration) if duration else None
+        )
         run_ffmpeg_with_progress(
             args=args,
-            duration_sec=float(duration) if duration else None,
+            duration_sec=eff_dur,
             progress_callback=progress_callback,
             cancel_event=cancel_event,
             configured_ffmpeg_path=ffmpeg_path,

@@ -47,6 +47,23 @@ def flatten_alpha(img: Any, bg_hex: str = "#FFFFFF") -> Any:
     return img
 
 
+def transform_image(img: Any, options: dict[str, Any]) -> Any:
+    from PIL import Image
+
+    rot = str(options.get("rotate", "none"))
+    if rot == "cw_90":
+        return img.transpose(Image.Transpose.ROTATE_270)
+    if rot == "180":
+        return img.transpose(Image.Transpose.ROTATE_180)
+    if rot == "ccw_90":
+        return img.transpose(Image.Transpose.ROTATE_90)
+    if rot == "flip_h":
+        return img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    if rot == "flip_v":
+        return img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    return img
+
+
 def resize_image(img: Any, options: dict[str, Any]) -> Any:
     from PIL import Image
 
@@ -229,6 +246,23 @@ class ImageConverter(BaseConverter):
                 )
             )
 
+        # Rotate / Flip & Resize options
+        opts.append(
+            ChoiceOption(
+                key="rotate",
+                label_key="opt.rotate",
+                choices=[
+                    ("none", "opt.rotate_none"),
+                    ("cw_90", "opt.rotate_90"),
+                    ("180", "opt.rotate_180"),
+                    ("ccw_90", "opt.rotate_270"),
+                    ("flip_h", "opt.flip_h"),
+                    ("flip_v", "opt.flip_v"),
+                ],
+                default="none",
+            )
+        )
+
         # Resize options (available for all image outputs except ICO which has its own sizes)
         if target_format != "ico":
             orig_w = int(file_info.metadata.get("width") or 1280)
@@ -325,6 +359,8 @@ class ImageConverter(BaseConverter):
 
                 if cancel_event and cancel_event.is_set():
                     raise ConversionCancelledError("Conversion cancelled.")
+
+                img = transform_image(img, opts)
 
                 if target != "ico":
                     img = resize_image(img, opts)

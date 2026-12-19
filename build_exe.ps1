@@ -40,6 +40,14 @@ Write-Host "2. Building standalone directory (--onedir) with PyInstaller..." -Fo
     --exclude-module "PySide6.QtMultimedia" `
     --exclude-module "PySide6.QtPdf" `
     --exclude-module "PySide6.QtPdfWidgets" `
+    --exclude-module "onnxruntime" `
+    --exclude-module "numpy" `
+    --exclude-module "networkx" `
+    --exclude-module "pymupdf_layout" `
+    --exclude-module "pymupdf4llm" `
+    --exclude-module "scipy" `
+    --exclude-module "matplotlib" `
+    --exclude-module "tkinter" `
     "src\main.py"
 
 $DistDir = Join-Path $ProjectRoot "dist\AllInOneConverter"

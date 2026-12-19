@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import threading
+from typing import Callable
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
@@ -25,6 +26,7 @@ class _ConversionRunnable(QRunnable):
         ffmpeg_path: str,
         cancel_event: threading.Event,
         signals: "WorkerSignals",
+        on_done_callback: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self.task = task
@@ -34,8 +36,16 @@ class _ConversionRunnable(QRunnable):
         self.ffmpeg_path = ffmpeg_path
         self.cancel_event = cancel_event
         self.signals = signals
+        self.on_done_callback = on_done_callback
 
     def run(self) -> None:
+        try:
+            self._run_inner()
+        finally:
+            if self.on_done_callback is not None:
+                self.on_done_callback()
+
+    def _run_inner(self) -> None:
         tid = self.task.task_id
         if self.cancel_event.is_set():
             self.task.status = TaskStatus.CANCELLED
@@ -140,20 +150,21 @@ class WorkerSignals(QObject):
 
 
 class ConversionWorkerManager(QObject):
-    def __init__(self, registry: ConverterRegistry, max_workers: int = 2) -> None:
-        super().__init__()
+    def __init__(
+        self,
+        registry: ConverterRegistry,
+        max_workers: int = 2,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
         self.registry = registry
-        self.pool = QThreadPool()
+        self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(max(1, max_workers))
-        self.signals = WorkerSignals()
+        self.signals = WorkerSignals(self)
         self._cancel_event = threading.Event()
         self._remaining = 0
         self._lock = threading.Lock()
         self._running = False
-
-        self.signals.task_finished.connect(self._on_one_done)
-        self.signals.task_failed.connect(self._on_one_done)
-        self.signals.task_cancelled.connect(self._on_one_done)
 
     @property
     def is_running(self) -> bool:
@@ -185,6 +196,7 @@ class ConversionWorkerManager(QObject):
                 ffmpeg_path=ffmpeg_path,
                 cancel_event=self._cancel_event,
                 signals=self.signals,
+                on_done_callback=self._on_one_done,
             )
             self.pool.start(runnable)
 
@@ -200,7 +212,7 @@ class ConversionWorkerManager(QObject):
     def cancel_all(self) -> None:
         self._cancel_event.set()
 
-    def _on_one_done(self, *_args) -> None:
+    def _on_one_done(self) -> None:
         finished = False
         with self._lock:
             self._remaining = max(0, self._remaining - 1)

@@ -90,14 +90,12 @@ def test_preview_video_and_audio_with_ffmpeg(tmp_path: Path) -> None:
     assert res_wav.image_bytes is not None and res_wav.image_bytes.startswith(b"\x89PNG")
 
 
-def test_gui_preview_visibility_png_vs_zip(tmp_path: Path, monkeypatch) -> None:
+def test_gui_preview_visibility_png_vs_zip(tmp_path: Path, monkeypatch, qapp) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-    from PySide6.QtWidgets import QApplication
     from ui.main_window import MainWindow
 
-    app = QApplication.instance() or QApplication([])
+    app = qapp
 
     png = tmp_path / "pic.png"
     Image.new("RGB", (120, 80), (40, 140, 240)).save(png, format="PNG")

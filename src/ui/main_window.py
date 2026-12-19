@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.config import AppSettings, save_settings
+from app.config import AppSettings, get_clipboard_save_dir, save_settings
 from core.converters import create_default_registry
 from core.detector import detect_file
 from core.ffmpeg_utils import find_ffmpeg
@@ -48,12 +48,19 @@ from core.models import (
 from core.preview import PreviewResult
 from core.worker import ConversionWorkerManager
 from i18n.translator import get_translator, tr
+from ui.dialogs.ffmpeg_download_dialog import FFmpegDownloadDialog
 from ui.dialogs.merge_dialog import MergeDialog
 from ui.dialogs.settings_dialog import SettingsDialog
 from ui.icon_generator import create_app_icon, render_app_pixmap
 from ui.preview_loader import AsyncPreviewLoader
 from ui.styles import get_stylesheet
 from ui.widgets.drop_zone import DropZoneWidget
+from ui.widgets.history_drawer import (
+    HistoryDrawerWidget,
+    HistoryEntry,
+    copy_file_to_clipboard,
+    format_size_delta,
+)
 from ui.widgets.options_panel import OptionsPanel
 from ui.widgets.queue_item import QueueItemWidget
 
@@ -75,7 +82,7 @@ class MainWindow(QMainWindow):
         self.settings = settings
         self.registry = create_default_registry()
         self.worker_manager = ConversionWorkerManager(
-            self.registry, max_workers=self.settings.max_workers
+            self.registry, max_workers=self.settings.max_workers, parent=self
         )
         self._tasks: list[ConversionTask] = []
         self._item_widgets: dict[str, QueueItemWidget] = {}
@@ -83,6 +90,7 @@ class MainWindow(QMainWindow):
         self.preview_loader = AsyncPreviewLoader(self)
         self.preview_loader.preview_ready.connect(self._on_preview_ready)
         self._last_output_path: Path | None = None
+        self._last_delta_text: str = ""
         self._active_batch_tasks: list[ConversionTask] = []
         self._remove_on_success: bool = False
         self._batch_total = 0
@@ -150,10 +158,19 @@ class MainWindow(QMainWindow):
         self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clear_btn.clicked.connect(self._clear_queue)
 
-        self.lang_btn = QPushButton()
-        self.lang_btn.setFixedWidth(56)
-        self.lang_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.lang_btn.clicked.connect(self._toggle_language)
+        self.history_btn = QPushButton()
+        self.history_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.history_btn.clicked.connect(self._toggle_history_drawer)
+
+        self.lang_combo = QComboBox()
+        self.lang_combo.setFixedWidth(96)
+        self.lang_combo.setCursor(Qt.CursorShape.PointingHandCursor)
+        for code, _full, short in get_translator().available_languages():
+            self.lang_combo.addItem(f"🌐 {short}", code)
+        lang_idx = self.lang_combo.findData(self.settings.language)
+        if lang_idx >= 0:
+            self.lang_combo.setCurrentIndex(lang_idx)
+        self.lang_combo.currentIndexChanged.connect(self._on_language_combo_changed)
 
         self.settings_btn = QPushButton()
         self.settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -163,7 +180,8 @@ class MainWindow(QMainWindow):
         top_layout.addWidget(self.add_folder_btn)
         top_layout.addWidget(self.paste_btn)
         top_layout.addWidget(self.clear_btn)
-        top_layout.addWidget(self.lang_btn)
+        top_layout.addWidget(self.history_btn)
+        top_layout.addWidget(self.lang_combo)
         top_layout.addWidget(self.settings_btn)
         main_layout.addWidget(top_bar)
 
@@ -174,7 +192,13 @@ class MainWindow(QMainWindow):
         banner_layout.setContentsMargins(14, 6, 14, 6)
         self.ffmpeg_banner_lbl = QLabel()
         self.ffmpeg_banner_lbl.setStyleSheet("color: #FBBF24; font-weight: 500; background: transparent;")
+        self.ffmpeg_dl_btn = QPushButton()
+        self.ffmpeg_dl_btn.setObjectName("PrimaryButton")
+        self.ffmpeg_dl_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ffmpeg_dl_btn.clicked.connect(self._download_ffmpeg_from_banner)
         banner_layout.addWidget(self.ffmpeg_banner_lbl)
+        banner_layout.addStretch()
+        banner_layout.addWidget(self.ffmpeg_dl_btn)
         self.ffmpeg_banner.setVisible(False)
         main_layout.addWidget(self.ffmpeg_banner)
 
@@ -249,6 +273,14 @@ class MainWindow(QMainWindow):
         merge_layout.addStretch()
         self.merge_bar.setVisible(False)
         left_layout.addWidget(self.merge_bar)
+
+        # Recent Conversions History Drawer (toggled via top bar History button)
+        self.history_drawer = HistoryDrawerWidget()
+        self.history_drawer.copy_file_requested.connect(self._on_history_copy_file)
+        self.history_drawer.open_folder_requested.connect(_reveal_in_explorer)
+        self.history_drawer.close_requested.connect(lambda: self.history_drawer.setVisible(False))
+        self.history_drawer.setVisible(False)
+        left_layout.addWidget(self.history_drawer)
 
         # Right column: Dynamic Options Panel
         self.options_panel = OptionsPanel()
@@ -374,8 +406,7 @@ class MainWindow(QMainWindow):
         if not pasted_paths and mime.hasImage():
             qimg = clipboard.image()
             if not qimg.isNull():
-                clip_dir = Path(tempfile.gettempdir()) / "AllInOneConverter_Clipboard"
-                clip_dir.mkdir(parents=True, exist_ok=True)
+                clip_dir = get_clipboard_save_dir()
                 stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
                 img_path = clip_dir / f"clipboard_{stamp}.png"
                 if qimg.save(str(img_path), "PNG"):
@@ -798,10 +829,31 @@ class MainWindow(QMainWindow):
     def _on_task_finished(self, task_id: str, outputs: list) -> None:
         self._batch_done += 1
         self._batch_ok += 1
+        idx = self._find_task_index(task_id)
+        task_obj = self._tasks[idx] if idx >= 0 else None
+
         if outputs:
-            self._last_output_path = Path(outputs[0])
+            first_out = Path(outputs[0])
+            self._last_output_path = first_out
+            if task_obj is not None:
+                out_size = sum(
+                    Path(p).stat().st_size for p in outputs if Path(p).is_file()
+                )
+                delta_text, _ = format_size_delta(task_obj.file_info.size_bytes, out_size)
+                self._last_delta_text = delta_text
+                self.history_drawer.add_entry(
+                    HistoryEntry(
+                        source_name=task_obj.file_info.name,
+                        source_size=task_obj.file_info.size_bytes,
+                        output_path=first_out,
+                        output_size=out_size,
+                        source_format=task_obj.file_info.detected_format,
+                        target_format=task_obj.target_format,
+                    )
+                )
+                self.history_btn.setText(tr("toolbar.history", count=self.history_drawer.count))
+
         if self._remove_on_success:
-            idx = self._find_task_index(task_id)
             if idx >= 0:
                 self._tasks.pop(idx)
                 self._item_widgets.pop(task_id, None)
@@ -854,7 +906,11 @@ class MainWindow(QMainWindow):
 
         if self._remove_on_success and self._batch_ok == 1 and self._batch_fail == 0 and self._last_output_path:
             self.status_lbl.setText(
-                tr("footer.single_done_removed", name=self._last_output_path.name)
+                tr(
+                    "footer.single_done_removed",
+                    name=self._last_output_path.name,
+                    delta=self._last_delta_text or "",
+                )
             )
             if self._tasks:
                 new_row = max(0, min(self.queue_list.currentRow(), len(self._tasks) - 1))
@@ -938,10 +994,24 @@ class MainWindow(QMainWindow):
         if self._last_output_path:
             _reveal_in_explorer(self._last_output_path)
 
-    def _toggle_language(self) -> None:
-        self.settings.language = "en" if self.settings.language == "zh_TW" else "zh_TW"
-        save_settings(self.settings)
-        self._apply_theme_and_language()
+    def _toggle_history_drawer(self) -> None:
+        self.history_drawer.setVisible(not self.history_drawer.isVisible())
+
+    def _on_history_copy_file(self, path: Path) -> None:
+        if copy_file_to_clipboard(path):
+            self.status_lbl.setText(tr("history.copied_notice", name=path.name))
+
+    def _on_language_combo_changed(self, _index: int) -> None:
+        lang = str(self.lang_combo.currentData())
+        if lang and lang != self.settings.language:
+            self.settings.language = lang
+            save_settings(self.settings)
+            self._apply_theme_and_language()
+
+    def _download_ffmpeg_from_banner(self) -> None:
+        dlg = FFmpegDownloadDialog(parent=self)
+        if dlg.exec() and dlg.installed_path:
+            self._refresh_ffmpeg_banner()
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.settings, parent=self)
@@ -958,6 +1028,11 @@ class MainWindow(QMainWindow):
 
     def _apply_theme_and_language(self) -> None:
         get_translator().set_language(self.settings.language)
+        self.lang_combo.blockSignals(True)
+        idx = self.lang_combo.findData(self.settings.language)
+        if idx >= 0:
+            self.lang_combo.setCurrentIndex(idx)
+        self.lang_combo.blockSignals(False)
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(get_stylesheet(self.settings.theme))
@@ -971,9 +1046,10 @@ class MainWindow(QMainWindow):
         self.add_folder_btn.setText(tr("toolbar.add_folder"))
         self.paste_btn.setText(tr("toolbar.paste"))
         self.clear_btn.setText(tr("toolbar.clear"))
-        self.lang_btn.setText(tr("toolbar.lang_toggle"))
+        self.history_btn.setText(tr("toolbar.history", count=self.history_drawer.count))
         self.settings_btn.setText(tr("toolbar.settings"))
         self.ffmpeg_banner_lbl.setText(tr("footer.ffmpeg_missing"))
+        self.ffmpeg_dl_btn.setText(tr("footer.ffmpeg_download_btn"))
 
         self.merge_bar_lbl.setText(tr("merge.bar_label"))
         self.output_lbl.setText(tr("footer.output_label"))
@@ -999,6 +1075,13 @@ class MainWindow(QMainWindow):
 
         self.drop_zone.retranslate_ui()
         self.options_panel.retranslate_ui()
+        self.history_drawer.retranslate_ui()
         for w in self._item_widgets.values():
             w.retranslate_ui()
         self._refresh_queue_state()
+
+    def closeEvent(self, event) -> None:
+        self.worker_manager.cancel_all()
+        self.worker_manager.pool.waitForDone(2000)
+        self.preview_loader._pool.waitForDone(2000)
+        super().closeEvent(event)

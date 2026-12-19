@@ -2,7 +2,7 @@
 ; Produces a fast-starting, non-admin Windows installer with optional right-click context menu integration.
 
 #define MyAppName "All-in-one Converter"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "All-in-one Converter Contributors"
 #define MyAppURL "https://github.com/DanielLam1111/All-in-one-Converter"
 #define MyAppExeName "AllInOneConverter.exe"

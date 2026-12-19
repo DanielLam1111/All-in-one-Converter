@@ -275,3 +275,88 @@ def run_ffmpeg_with_progress(
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+_GPU_ENCODER_CACHE: dict[str, str | None] = {}
+
+
+def parse_timestamp_seconds(raw: str) -> float | None:
+    """Parse flexible timestamp strings like '5', '12.5', '01:30', or '00:01:30.5'."""
+    text = raw.strip()
+    if not text:
+        return None
+    parts = text.split(":")
+    try:
+        if len(parts) == 1:
+            val = float(parts[0])
+        elif len(parts) == 2:
+            val = float(parts[0]) * 60.0 + float(parts[1])
+        elif len(parts) == 3:
+            val = float(parts[0]) * 3600.0 + float(parts[1]) * 60.0 + float(parts[2])
+        else:
+            raise ValueError("too many colons")
+    except ValueError as exc:
+        raise ConversionError(
+            f"Invalid timestamp '{raw}'. Use seconds (e.g. 5) or HH:MM:SS (e.g. 00:00:05)."
+        ) from exc
+    if val < 0:
+        raise ConversionError(f"Timestamp must be non-negative: '{raw}'")
+    return val
+
+
+def detect_gpu_h264_encoder(configured_ffmpeg_path: str = "") -> str | None:
+    """Detect a working Windows hardware H.264 encoder (NVENC / QSV / AMF), cached."""
+    ffmpeg = find_ffmpeg(configured_ffmpeg_path)
+    if not ffmpeg:
+        return None
+    if ffmpeg in _GPU_ENCODER_CACHE:
+        return _GPU_ENCODER_CACHE[ffmpeg]
+
+    try:
+        enc_res = subprocess.run(
+            [ffmpeg, "-hide_banner", "-encoders"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=6,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        available_text = enc_res.stdout or ""
+    except Exception:
+        _GPU_ENCODER_CACHE[ffmpeg] = None
+        return None
+
+    for candidate in ("h264_nvenc", "h264_qsv", "h264_amf"):
+        if candidate not in available_text:
+            continue
+        try:
+            probe = subprocess.run(
+                [
+                    ffmpeg,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=black:s=128x128:d=0.05",
+                    "-c:v",
+                    candidate,
+                    "-f",
+                    "null",
+                    "-",
+                ],
+                capture_output=True,
+                timeout=6,
+                creationflags=CREATE_NO_WINDOW,
+            )
+            if probe.returncode == 0:
+                _GPU_ENCODER_CACHE[ffmpeg] = candidate
+                return candidate
+        except Exception:
+            continue
+
+    _GPU_ENCODER_CACHE[ffmpeg] = None
+    return None
+
