@@ -184,12 +184,24 @@ def probe_media(file_path: Path, configured_ffmpeg_path: str = "") -> dict[str, 
     return meta
 
 
+def format_eta(seconds: float | None) -> str:
+    if seconds is None or seconds < 0:
+        return ""
+    total = int(round(seconds))
+    mins, secs = divmod(total, 60)
+    hrs, mins = divmod(mins, 60)
+    if hrs > 0:
+        return f"{hrs:02d}:{mins:02d}:{secs:02d}"
+    return f"{mins:02d}:{secs:02d}"
+
+
 def run_ffmpeg_with_progress(
     args: list[str],
     duration_sec: float | None = None,
     progress_callback: Callable[[int], None] | None = None,
     cancel_event: threading.Event | None = None,
     configured_ffmpeg_path: str = "",
+    eta_callback: Callable[[float | None], None] | None = None,
 ) -> None:
     ffmpeg = find_ffmpeg(configured_ffmpeg_path)
     if not ffmpeg:
@@ -230,6 +242,7 @@ def run_ffmpeg_with_progress(
     stderr_thread.start()
 
     last_pct = 0
+    current_sec = 0.0
     try:
         if proc.stdout:
             for raw_line in proc.stdout:
@@ -249,14 +262,26 @@ def run_ffmpeg_with_progress(
                     try:
                         us = int(v)
                         if us >= 0:
-                            pct = int(min(99, max(0, (us / 1_000_000.0) / duration_sec * 100.0)))
+                            current_sec = us / 1_000_000.0
+                            pct = int(min(99, max(0, current_sec / duration_sec * 100.0)))
                             if pct > last_pct:
                                 last_pct = pct
                                 if progress_callback:
                                     progress_callback(pct)
                     except ValueError:
                         pass
+                elif k == "speed" and duration_sec and duration_sec > 0 and eta_callback:
+                    s_clean = v.strip().rstrip("x")
+                    try:
+                        spd = float(s_clean)
+                        if spd > 0.01:
+                            rem = max(0.0, (duration_sec - current_sec) / spd)
+                            eta_callback(rem)
+                    except ValueError:
+                        pass
                 elif k == "progress" and v == "end":
+                    if eta_callback:
+                        eta_callback(None)
                     if progress_callback:
                         progress_callback(100)
 

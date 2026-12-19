@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -17,20 +17,62 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from ui.widgets.no_wheel import NoWheelComboBox, NoWheelSlider, NoWheelSpinBox
 
+from core.converters.image_converter import estimate_image_output_size
 from core.models import (
     BoolOption,
     ChoiceOption,
     ConversionTask,
+    FileCategory,
     IntOption,
     OptionSpec,
     SliderOption,
     TextOption,
 )
+from core.presets import QuickPreset, get_presets_for_file
 from core.preview import PreviewResult
 from i18n.tooltips import get_choice_tooltip, get_option_tooltip
 from i18n.translator import tr
+from ui.dialogs.preview_dialog import PreviewLightboxDialog
+from ui.widgets.history_drawer import format_size_bytes
+from ui.widgets.no_wheel import NoWheelComboBox, NoWheelSlider, NoWheelSpinBox
+
+
+class _ClickablePreviewLabel(QLabel):
+    clicked = Signal()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
+
+
+class _EstimateSignals(QObject):
+    done = Signal(int, object)  # token, estimated_bytes | None
+
+
+class _EstimateRunnable(QRunnable):
+    def __init__(
+        self,
+        token: int,
+        task: ConversionTask,
+        options_snapshot: dict[str, Any],
+        signals: _EstimateSignals,
+    ) -> None:
+        super().__init__()
+        self.token = token
+        self.task = task
+        self.options_snapshot = options_snapshot
+        self.signals = signals
+
+    def run(self) -> None:
+        est = estimate_image_output_size(
+            path=self.task.file_info.path,
+            detected_format=self.task.file_info.detected_format,
+            target_format=self.task.target_format,
+            options=self.options_snapshot,
+        )
+        self.signals.done.emit(self.token, est)
 
 
 class DynamicOptionsForm(QWidget):
@@ -133,7 +175,9 @@ class DynamicOptionsForm(QWidget):
                     lbl.setToolTip(opt_tip)
                     slider.setToolTip(opt_tip)
 
-                def _on_slide(v: int, k: str = spec.key, vl: QLabel = val_lbl, suf: str = spec.suffix) -> None:
+                def _on_slide(
+                    v: int, k: str = spec.key, vl: QLabel = val_lbl, suf: str = spec.suffix
+                ) -> None:
                     vl.setText(f"{v}{suf}")
                     self._on_value_changed(k, v)
 
@@ -160,6 +204,8 @@ class DynamicOptionsForm(QWidget):
                 lbl = QLabel(tr(spec.label_key))
                 lbl.setStyleSheet("font-weight: 500;")
                 edit = QLineEdit(str(val))
+                if "password" in spec.key:
+                    edit.setEchoMode(QLineEdit.EchoMode.Password)
                 if spec.placeholder_key:
                     edit.setPlaceholderText(tr(spec.placeholder_key))
                 if opt_tip:
@@ -205,49 +251,85 @@ class OptionsPanel(QFrame):
     options_updated = Signal(str, dict)  # task_id, options
     apply_to_same_format_requested = Signal(str)  # task_id
     convert_this_requested = Signal(str)  # task_id
+    preset_selected = Signal(str, str, dict)  # task_id, target_format, options
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("PanelCard")
         self._current_task: ConversionTask | None = None
         self._current_specs: list[OptionSpec] = []
+        self._current_preview: PreviewResult | None = None
         self._same_format_count: int = 0
+        self._presets: list[QuickPreset] = []
+
+        self._est_pool = QThreadPool(self)
+        self._est_pool.setMaxThreadCount(1)
+        self._est_signals = _EstimateSignals(self)
+        self._est_signals.done.connect(self._on_estimate_done)
+        self._est_token = 0
+        self._est_timer = QTimer(self)
+        self._est_timer.setSingleShot(True)
+        self._est_timer.setInterval(260)
+        self._est_timer.timeout.connect(self._run_size_estimate)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(16, 16, 16, 16)
-        outer.setSpacing(12)
+        outer.setSpacing(10)
 
         self.header_label = QLabel()
         self.header_label.setObjectName("SectionHeader")
         outer.addWidget(self.header_label)
 
-        # Selected file metadata summary box
         self.file_meta_label = QLabel()
         self.file_meta_label.setObjectName("MutedText")
         self.file_meta_label.setWordWrap(True)
         outer.addWidget(self.file_meta_label)
 
-        # File preview box (hidden automatically for non-previewable files like ZIP)
+        # Quick Presets row
+        self.preset_row_widget = QWidget()
+        preset_row = QHBoxLayout(self.preset_row_widget)
+        preset_row.setContentsMargins(0, 0, 0, 0)
+        preset_row.setSpacing(6)
+        self.preset_lbl = QLabel()
+        self.preset_lbl.setObjectName("MutedText")
+        self.preset_combo = NoWheelComboBox()
+        self.preset_combo.currentIndexChanged.connect(self._on_preset_chosen)
+        preset_row.addWidget(self.preset_lbl)
+        preset_row.addWidget(self.preset_combo, stretch=1)
+        self.preset_row_widget.setVisible(False)
+        outer.addWidget(self.preset_row_widget)
+
+        # File preview box (clickable for Lightbox enlarge)
         self.preview_box = QFrame()
         self.preview_box.setObjectName("PreviewBox")
         preview_layout = QVBoxLayout(self.preview_box)
         preview_layout.setContentsMargins(8, 8, 8, 8)
         preview_layout.setSpacing(0)
 
-        self.preview_image_label = QLabel()
+        self.preview_image_label = _ClickablePreviewLabel()
         self.preview_image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_image_label.setCursor(Qt.CursorShape.PointingHandCursor)
         self.preview_image_label.setStyleSheet("background: transparent;")
+        self.preview_image_label.clicked.connect(self._open_lightbox)
         preview_layout.addWidget(self.preview_image_label)
 
         self.preview_text_edit = QPlainTextEdit()
         self.preview_text_edit.setObjectName("PreviewText")
         self.preview_text_edit.setReadOnly(True)
-        self.preview_text_edit.setMaximumHeight(125)
+        self.preview_text_edit.setMaximumHeight(120)
         self.preview_text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         preview_layout.addWidget(self.preview_text_edit)
 
         self.preview_box.setVisible(False)
         outer.addWidget(self.preview_box)
+
+        # Live estimated output size label (for images)
+        self.estimate_label = QLabel()
+        self.estimate_label.setStyleSheet(
+            "color: #6CCB5F; font-size: 11px; font-weight: 500; background: transparent;"
+        )
+        self.estimate_label.setVisible(False)
+        outer.addWidget(self.estimate_label)
 
         # Scrollable dynamic form
         scroll = QScrollArea()
@@ -276,14 +358,22 @@ class OptionsPanel(QFrame):
 
         self.show_empty()
 
+    def stop_background_jobs(self) -> None:
+        self._est_timer.stop()
+        self._est_pool.waitForDone(1500)
+
     def show_empty(self) -> None:
+        self._est_timer.stop()
         self._current_task = None
         self._current_specs = []
+        self._current_preview = None
+        self._presets = []
         self.header_label.setText(tr("options.title"))
         self.file_meta_label.setText(tr("options.empty_selection"))
+        self.preset_row_widget.setVisible(False)
         self.preview_box.setVisible(False)
+        self.estimate_label.setVisible(False)
         self.form.load_specs([], {})
-        # Hide the "no_options" text when nothing is selected
         if self.form._layout.count() > 0:
             w = self.form._layout.itemAt(0).widget()
             if w:
@@ -294,10 +384,12 @@ class OptionsPanel(QFrame):
     def set_convert_enabled(self, enabled: bool) -> None:
         self.convert_this_btn.setEnabled(enabled)
         self.apply_same_btn.setEnabled(enabled)
+        self.preset_combo.setEnabled(enabled)
 
     def set_preview(self, task_id: str, result: PreviewResult | None) -> None:
         if self._current_task is None or self._current_task.task_id != task_id:
             return
+        self._current_preview = result
         if result is None or result.kind == "none":
             self.preview_box.setVisible(False)
             return
@@ -306,7 +398,7 @@ class OptionsPanel(QFrame):
             pixmap = QPixmap()
             if pixmap.loadFromData(result.image_bytes):
                 max_w = max(240, self.width() - 52)
-                max_h = 145
+                max_h = 140
                 scaled = pixmap.scaled(
                     max_w,
                     max_h,
@@ -314,6 +406,7 @@ class OptionsPanel(QFrame):
                     Qt.TransformationMode.SmoothTransformation,
                 )
                 self.preview_image_label.setPixmap(scaled)
+                self.preview_image_label.setToolTip(tr("options.preview_click_hint"))
                 self.preview_image_label.setVisible(True)
                 self.preview_text_edit.setVisible(False)
                 self.preview_box.setVisible(True)
@@ -337,11 +430,29 @@ class OptionsPanel(QFrame):
         self._current_specs = specs
         self._same_format_count = same_format_count
 
+        target_display = (
+            tr("queue.target_extract")
+            if task.target_format == "extract"
+            else task.target_format.upper()
+        )
         self.header_label.setText(
-            f"{tr('options.title')} — {task.file_info.detected_format.upper()} → {task.target_format.upper()}"
+            f"{tr('options.title')} — {task.file_info.detected_format.upper()} → {target_display}"
         )
         tags = " • ".join(task.file_info.summary_tags())
         self.file_meta_label.setText(f"{task.file_info.name}\n{tags}")
+
+        # Populate quick presets for this file category
+        self._presets = get_presets_for_file(task.file_info)
+        self.preset_lbl.setText(tr("options.preset_label"))
+        self.preset_combo.blockSignals(True)
+        self.preset_combo.clear()
+        self.preset_combo.addItem(tr("options.preset_choose"), "")
+        for p in self._presets:
+            self.preset_combo.addItem(tr(p.label_key), p.preset_id)
+        self.preset_combo.setCurrentIndex(0)
+        self.preset_combo.blockSignals(False)
+        self.preset_row_widget.setVisible(bool(self._presets))
+
         self.form.load_specs(specs, task.options)
 
         if same_format_count > 1 and specs:
@@ -354,6 +465,7 @@ class OptionsPanel(QFrame):
 
         self.convert_this_btn.setText(tr("options.convert_this"))
         self.convert_this_btn.setVisible(bool(task.target_format))
+        self._schedule_size_estimate()
 
     def retranslate_ui(self) -> None:
         if self._current_task is None:
@@ -361,10 +473,80 @@ class OptionsPanel(QFrame):
         else:
             self.show_task(self._current_task, self._current_specs, self._same_format_count)
 
+    def _schedule_size_estimate(self) -> None:
+        self._est_timer.stop()
+        if (
+            self._current_task is None
+            or self._current_task.file_info.category != FileCategory.IMAGE
+            or self._current_task.target_format.lower() not in ("jpg", "webp", "png")
+        ):
+            self.estimate_label.setVisible(False)
+            return
+        self._est_timer.start()
+
+    def _run_size_estimate(self) -> None:
+        if self._current_task is None:
+            return
+        self._est_token += 1
+        runnable = _EstimateRunnable(
+            token=self._est_token,
+            task=self._current_task,
+            options_snapshot=dict(self._current_task.options),
+            signals=self._est_signals,
+        )
+        self._est_pool.start(runnable)
+
+    def _on_estimate_done(self, token: int, est_bytes: object) -> None:
+        if token != self._est_token or self._current_task is None:
+            return
+        if not isinstance(est_bytes, int) or est_bytes <= 0:
+            self.estimate_label.setVisible(False)
+            return
+        src_bytes = self._current_task.file_info.size_bytes
+        if src_bytes > 0:
+            pct = int(round((est_bytes - src_bytes) / src_bytes * 100.0))
+            sign = "+" if pct > 0 else ""
+            delta = f"{sign}{pct}%"
+            color = "#6CCB5F" if pct <= 0 else "#F59E0B"
+        else:
+            delta = "—"
+            color = "#9A9A9A"
+        self.estimate_label.setStyleSheet(
+            f"color: {color}; font-size: 11px; font-weight: 500; background: transparent;"
+        )
+        self.estimate_label.setText(
+            tr("options.estimated_size", size=format_size_bytes(est_bytes), delta=delta)
+        )
+        self.estimate_label.setVisible(True)
+
+    def _open_lightbox(self) -> None:
+        if self._current_task is None or self._current_preview is None:
+            return
+        if self._current_preview.kind != "image":
+            return
+        dlg = PreviewLightboxDialog(
+            file_info=self._current_task.file_info,
+            fallback_preview=self._current_preview,
+            parent=self,
+        )
+        dlg.exec()
+
+    def _on_preset_chosen(self, index: int) -> None:
+        if self._current_task is None or index <= 0:
+            return
+        preset_id = str(self.preset_combo.currentData())
+        for p in self._presets:
+            if p.preset_id == preset_id:
+                self.preset_selected.emit(
+                    self._current_task.task_id, p.target_format, dict(p.options)
+                )
+                break
+
     def _on_form_changed(self, new_opts: dict[str, Any]) -> None:
         if self._current_task is not None:
             self._current_task.options = new_opts
             self.options_updated.emit(self._current_task.task_id, new_opts)
+            self._schedule_size_estimate()
 
     def _on_apply_same_clicked(self) -> None:
         if self._current_task is not None:

@@ -31,7 +31,6 @@
   "fmt.xlsx": "Microsoft Excel 기본 통합 문서 형식.",
   "fmt.json": "웹 API와 설정 파일에서 널리 쓰이는 구조화 데이터 형식.",
   "fmt.yaml": "사람이 읽기 쉬운 계층형 설정 파일 형식.",
-
   "opt.quality": "손실 압축 품질(1–100%). 높을수록 선명하지만 파일 크기가 커집니다.",
   "opt.lossless": "픽셀 손실 없이 압축합니다. 화질 저하는 없지만 파일이 커집니다.",
   "opt.png_compress_level": "PNG 압축 강도(0 가장 빠름 / 9 가장 작음). 화질은 동일합니다.",
@@ -77,14 +76,12 @@
   "opt.theme": "Windows 11 네이티브 다크/라이트 테마를 전환합니다.",
   "opt.conflict_policy": "같은 이름의 출력 파일이 이미 있을 때의 처리 방법.",
   "opt.max_workers": "일괄 변환 시 동시에 처리할 파일 수.",
-
   "choice.video_codec.libx264": "최고의 범용 호환성 — Windows, Mac, 스마트폰, 브라우저 어디서나 안정 재생. 신뢰도 높은 CPU 인코딩.",
   "choice.video_codec.auto_gpu": "NVIDIA / Intel / AMD GPU 하드웨어 가속으로 5–10배 빠른 변환 (미지원 시 자동 CPU 전환).",
   "choice.video_codec.libx265": "고효율 코덱(HEVC) — 비슷한 화질에서 약 30–50% 더 작지만 인코딩이 느리고 구형 기기 호환성이 낮음.",
   "choice.video_codec.copy": "재인코딩 없이 영상 스트림 직접 복사 — 즉시 완료·무손실 (해상도/FPS 변경 시 자동 재인코딩).",
   "choice.video_codec.libvpx-vp9": "WebM 및 웹 스트리밍용 오픈소스 Google 코덱. 압축 효율이 뛰어납니다.",
   "choice.video_codec.mpeg4": "구형 AVI 플레이어 호환을 위한 레거시 MPEG-4 코덱.",
-
   "choice.resolution.original": "원본 동영상의 해상도를 그대로 유지합니다.",
   "choice.resolution.2160": "4K Ultra HD (2160p) — 최고 선명도, 최대 파일 크기.",
   "choice.resolution.1080": "Full HD (1080p) — YouTube·모니터용 표준 고화질.",
@@ -92,12 +89,10 @@
   "choice.resolution.480": "SD (480p) — 빠른 전송에 적합한 작은 용량.",
   "choice.resolution.360": "저해상도 (360p) — 초소형 파일 크기.",
   "choice.resolution.custom": "원하는 픽셀 너비와 높이를 직접 입력합니다.",
-
   "choice.preset.ultrafast": "가장 빠르지만 같은 CRF에서 파일이 커집니다.",
   "choice.preset.fast": "빠른 인코딩 (균형보다 파일이 약간 큼).",
   "choice.preset.medium": "속도와 압축 효율의 권장 기본값.",
   "choice.preset.slow": "시간이 더 걸리지만 같은 화질에서 가장 작게 압축됩니다.",
-
   "choice.fps.original": "원본 프레임 속도를 유지합니다.",
   "choice.fps.60": "매우 부드러운 60 FPS — 게임 및 빠른 동작 영상에 적합.",
   "choice.fps.30": "표준 30 FPS — 일반 동영상 및 웹 공유에 적합.",
@@ -106,13 +101,11 @@
   "choice.fps.15": "자연스러운 15 FPS GIF.",
   "choice.fps.12": "권장 12 FPS — GIF 부드러움과 용량의 최적 균형.",
   "choice.fps.10": "경량 10 FPS — GIF 용량을 작게 유지.",
-
   "choice.audio_mode.aac": "AAC 192 kbps 재인코딩 — MP4/MOV 표준 호환 오디오.",
   "choice.audio_mode.libopus": "Opus 128 kbps 재인코딩 — WebM 권장 오디오.",
   "choice.audio_mode.libmp3lame": "MP3 192 kbps 재인코딩 — AVI 호환 오디오.",
   "choice.audio_mode.copy": "원본 오디오를 손실 없이 그대로 복사합니다.",
   "choice.audio_mode.mute": "오디오를 제거하여 무음 동영상을 만듭니다.",
-
   "choice.sample_rate.original": "원본 샘플 레이트를 유지합니다.",
   "choice.sample_rate.48000": "48 kHz — 동영상 및 현대 디지털 오디오 표준.",
   "choice.sample_rate.44100": "44.1 kHz — 음악 CD 표준, 가장 넓은 호환성.",
@@ -122,92 +115,92 @@
   "choice.sample_rate.16000": "16 kHz — 음성 중심 초경량 설정.",
   "choice.sample_rate.12000": "12 kHz — 저대역 Opus 음성용.",
   "choice.sample_rate.8000": "8 kHz — 전화 통화 수준, 최소 용량.",
-
   "choice.bitrate.320k": "MP3 최고 음질 — 대부분 무손실과 구분하기 어렵습니다.",
   "choice.bitrate.256k": "고음질 음악용.",
   "choice.bitrate.192k": "권장 균형 — 깔끔한 음질과 적당한 용량.",
   "choice.bitrate.128k": "일반 스트리밍 표준 — 가벼운 용량.",
   "choice.bitrate.96k": "팟캐스트·오디오북·음성 녹음에 적합.",
   "choice.bitrate.64k": "음성 전용 초소형 용량.",
-
   "choice.channels.original": "원본 채널 유지.",
   "choice.channels.2": "스테레오(2채널) — 음악·동영상 표준.",
   "choice.channels.1": "모노(1채널) — 음성 파일 용량을 약 절반으로 절감.",
-
   "choice.wav_codec.pcm_s16le": "표준 16-bit CD급 PCM.",
   "choice.wav_codec.pcm_s24le": "고해상도 24-bit 스튜디오 PCM.",
   "choice.wav_codec.pcm_f32le": "32-bit 부동소수점 PCM (마스터링·DAW용).",
-
   "choice.bg_color.#FFFFFF": "투명 영역을 흰색으로 채웁니다.",
   "choice.bg_color.#000000": "투명 영역을 검은색으로 채웁니다.",
-
   "choice.ico_size.multi": "16~256px 다중 크기를 하나의 .ico에 포함합니다.",
   "choice.ico_size.256": "256×256 단일 고해상도 아이콘.",
   "choice.ico_size.128": "128×128 아이콘.",
   "choice.ico_size.64": "64×64 바탕화면 아이콘.",
   "choice.ico_size.48": "48×48 기본 아이콘.",
   "choice.ico_size.32": "32×32 소형/파비콘 아이콘.",
-
   "choice.pdf_page_size.original": "원본 이미지 크기에 딱 맞춥니다.",
   "choice.pdf_page_size.a4": "표준 A4 세로 (210×297 mm) 인쇄용.",
   "choice.pdf_page_size.a4_landscape": "A4 가로 (297×210 mm) 슬라이드·와이드 이미지용.",
   "choice.pdf_page_size.letter": "미국 Letter 크기 (8.5×11인치).",
-
   "choice.pdf_margin.0": "여백 없이 꽉 채웁니다.",
   "choice.pdf_margin.20": "깔끔한 20pt 여백.",
   "choice.pdf_margin.40": "인쇄에 넉넉한 40pt 여백.",
-
   "choice.rotate.none": "원본 방향 유지.",
   "choice.rotate.cw_90": "시계 방향으로 90° 회전.",
   "choice.rotate.180": "180° 회전.",
   "choice.rotate.ccw_90": "반시계 방향으로 90° 회전.",
   "choice.rotate.flip_h": "좌우 대칭 반전.",
   "choice.rotate.flip_v": "상하 대칭 반전.",
-
   "choice.resize_mode.original": "원본 픽셀 크기를 유지합니다.",
   "choice.resize_mode.max_1920": "긴 변을 최대 1920px(Full HD)로 축소.",
   "choice.resize_mode.max_1280": "긴 변 최대 1280px — 웹·이메일에 적합.",
   "choice.resize_mode.max_800": "긴 변 최대 800px — 가벼운 썸네일용.",
   "choice.resize_mode.percent": "비율(%)로 가로세로 조정.",
   "choice.resize_mode.custom": "픽셀 너비와 높이를 직접 입력.",
-
   "choice.gif_width.original": "원본 너비 유지 (용량이 매우 커질 수 있음).",
   "choice.gif_width.720": "너비 720px — 고선명 GIF.",
   "choice.gif_width.480": "너비 480px — 선명도와 용량의 권장 균형.",
   "choice.gif_width.320": "너비 320px — 메신저 스티커용 경량 GIF.",
-
   "choice.pdf_dpi.72": "72 DPI — 빠른 미리보기, 최소 용량.",
   "choice.pdf_dpi.150": "150 DPI — 화면 읽기 권장 해상도.",
   "choice.pdf_dpi.300": "300 DPI — 인쇄용 고해상도.",
-
   "choice.pdf_compress_level.none": "재압축 없이 원본 벡터 텍스트·이미지를 유지하며 페이지 추출 및 정리만 수행.",
   "choice.pdf_compress_level.medium": "균형 압축(150 DPI, 75%) — 가독성을 유지하며 용량 절감.",
   "choice.pdf_compress_level.high": "고압축(110 DPI, 55%) — 대용량 스캔 PDF 이메일 첨부에 적합.",
   "choice.pdf_compress_level.max": "최대 압축(72 DPI, 40%) — 최소 용량 우선.",
-
   "choice.compression_level.store": "압축 없이 묶기만 수행 (가장 빠름).",
   "choice.compression_level.fast": "빠른 경량 압축.",
   "choice.compression_level.normal": "권장 균형.",
   "choice.compression_level.max": "최고 압축률 (가장 작지만 시간 소요).",
-
   "choice.json_indent.2": "2칸 들여쓰기 (읽기 좋은 표준).",
   "choice.json_indent.4": "4칸 들여쓰기.",
   "choice.json_indent.0": "공백 없는 한 줄 최소화.",
-
   "choice.csv_delimiter.,": "표준 쉼표(,) 구분.",
   "choice.csv_delimiter.;": "세미콜론(;) 구분.",
   "choice.csv_delimiter.tab": "탭(TSV) 구분.",
-
   "choice.csv_encoding.utf-8-sig": "BOM 포함 UTF-8 — Excel에서 한글이 깨지지 않고 바로 열립니다.",
   "choice.csv_encoding.utf-8": "표준 UTF-8 (개발·스크립트·Linux용).",
-
   "choice.output_mode.same_dir": "원본 파일과 같은 폴더에 저장합니다.",
   "choice.output_mode.custom_dir": "지정한 하나의 폴더에 모아 저장합니다.",
-
   "choice.theme.dark": "어두운 환경에 편안한 Windows 11 다크 모드.",
   "choice.theme.light": "밝은 환경에 선명한 Windows 11 라이트 모드.",
-
   "choice.conflict_policy.rename": "동일 파일명이 있으면 _converted_1 등을 자동 추가합니다.",
   "choice.conflict_policy.overwrite": "기존 동일 이름 파일을 덮어씁니다.",
-  "choice.conflict_policy.skip": "기존 파일을 유지하고 변환을 건너뜁니다."
+  "choice.conflict_policy.skip": "기존 파일을 유지하고 변환을 건너뜁니다.",
+  "fmt.svg": "확대해도 깨지지 않는 XML 기반 벡터 이미지 형식.",
+  "fmt.extract": "압축 파일의 모든 항목을 새 하위 폴더로 안전하게 해제합니다.",
+  "opt.svg_dpi": "SVG 벡터 이미지를 래스터화할 해상도 밀도.",
+  "opt.target_size_kb": "지정 KB 이하에 맞도록 품질을 자동 탐색합니다 (0 = 수동 품질).",
+  "opt.target_size_mb": "영상 길이에 맞춰 비트레이트를 계산해 지정 MB 이하로 맞춥니다 (0 = CRF).",
+  "opt.audio_volume": "오디오 볼륨을 조절하거나 EBU R128 라우드니스 정규화를 적용합니다.",
+  "opt.pdf_password_decrypt": "암호화된 PDF의 잠금을 해제할 현재 암호.",
+  "opt.pdf_password_encrypt": "출력 PDF에 강력한 AES-256 암호를 설정합니다.",
+  "opt.naming_template": "출력 파일명 패턴 ({name}, {target}, {date}, {time} 지원).",
+  "opt.check_updates": "시작 시 백그라운드에서 GitHub 최신 버전을 확인합니다.",
+  "choice.svg_dpi.72": "72 DPI (1×) — SVG 원본 크기.",
+  "choice.svg_dpi.150": "150 DPI (2×) — 선명한 표준 해상도 (권장).",
+  "choice.svg_dpi.300": "300 DPI (4×) — 인쇄 및 고해상도 아이콘용.",
+  "choice.audio_volume.original": "원본 볼륨 유지.",
+  "choice.audio_volume.loudnorm": "EBU R128 방송 표준(-16 LUFS)으로 볼륨을 균일하게 맞춥니다.",
+  "choice.audio_volume.+6dB": "+6 dB 증폭 (소리가 작은 녹음에 적합).",
+  "choice.audio_volume.+3dB": "+3 dB 부드러운 증폭.",
+  "choice.audio_volume.-3dB": "-3 dB 부드러운 감소.",
+  "choice.audio_volume.-6dB": "-6 dB 볼륨 감소."
 }

@@ -3,9 +3,12 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QSizePolicy,
@@ -16,6 +19,15 @@ from ui.widgets.no_wheel import NoWheelComboBox
 from core.models import ConversionTask, FileCategory, TaskStatus
 from i18n.tooltips import get_format_tooltip
 from i18n.translator import tr
+
+
+class _ClickableStatusLabel(QLabel):
+    clicked = Signal()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
 
 CATEGORY_ACCENTS = {
     FileCategory.IMAGE: "#6CCB5F",     # Win11 muted green
@@ -41,6 +53,7 @@ class QueueItemWidget(QFrame):
         self.setProperty("selected", False)
         self.task = task
         self.target_formats = list(target_formats)
+        self._eta_text: str = ""
 
         root = QVBoxLayout(self)
         root.setContentsMargins(10, 8, 10, 8)
@@ -83,11 +96,12 @@ class QueueItemWidget(QFrame):
         top_row.addWidget(self.target_label)
 
         self.target_combo = NoWheelComboBox()
-        self.target_combo.setFixedWidth(84)
+        self.target_combo.setFixedWidth(92)
         if target_formats:
             for idx, fmt in enumerate(target_formats):
-                self.target_combo.addItem(fmt.upper(), fmt)
-                self.target_combo.set_item_tooltip(idx, get_format_tooltip(fmt))
+                display = tr("queue.target_extract") if fmt == "extract" else fmt.upper()
+                self.target_combo.addItem(display, fmt)
+                self.target_combo.set_item_tooltip(idx, get_format_tooltip(fmt, display))
             idx = self.target_combo.findData(task.target_format)
             if idx >= 0:
                 self.target_combo.setCurrentIndex(idx)
@@ -97,10 +111,11 @@ class QueueItemWidget(QFrame):
             self.target_combo.setEnabled(False)
         top_row.addWidget(self.target_combo)
 
-        # Status badge
-        self.status_label = QLabel()
-        self.status_label.setFixedWidth(58)
+        # Status badge (clickable when FAILED to inspect/copy full error log)
+        self.status_label = _ClickableStatusLabel()
+        self.status_label.setMinimumWidth(68)
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_label.clicked.connect(self._on_status_clicked)
         top_row.addWidget(self.status_label)
 
         # Reorder & action buttons
@@ -179,8 +194,14 @@ class QueueItemWidget(QFrame):
         self.down_btn.setEnabled(enabled)
         self.remove_btn.setEnabled(enabled)
 
+    def set_eta(self, eta_text: str) -> None:
+        self._eta_text = eta_text
+        if self.task.status == TaskStatus.RUNNING:
+            self.refresh_status()
+
     def refresh_status(self) -> None:
         st = self.task.status
+        self.status_label.setCursor(Qt.CursorShape.ArrowCursor)
         if not self.target_formats:
             self.status_label.setText(tr("queue.unsupported"))
             self.status_label.setStyleSheet(
@@ -191,22 +212,27 @@ class QueueItemWidget(QFrame):
             return
 
         if st == TaskStatus.PENDING:
+            self._eta_text = ""
             self.status_label.setText(tr("status.pending"))
             self.status_label.setStyleSheet("color: #94A3B8; font-size: 11px; background: transparent;")
             self.progress_bar.setVisible(False)
             self.open_btn.setVisible(False)
         elif st == TaskStatus.RUNNING:
-            self.status_label.setText(f"{self.task.progress}%")
+            txt = f"{self.task.progress}%"
+            if self._eta_text:
+                txt = f"{self.task.progress}% · {self._eta_text}"
+            self.status_label.setText(txt)
             self.status_label.setStyleSheet(
-                "color: #3B82F6; font-size: 11px; font-weight: 700; background: transparent;"
+                "color: #60CDFF; font-size: 11px; font-weight: 700; background: transparent;"
             )
             self.progress_bar.setVisible(True)
             self.progress_bar.setValue(self.task.progress)
             self.open_btn.setVisible(False)
         elif st == TaskStatus.COMPLETED:
+            self._eta_text = ""
             self.status_label.setText(tr("status.completed"))
             self.status_label.setStyleSheet(
-                "color: #10B981; font-size: 11px; font-weight: 700; background: transparent;"
+                "color: #6CCB5F; font-size: 11px; font-weight: 700; background: transparent;"
             )
             self.progress_bar.setVisible(True)
             self.progress_bar.setValue(100)
@@ -214,25 +240,70 @@ class QueueItemWidget(QFrame):
             if self.task.output_path:
                 self.status_label.setToolTip(str(self.task.output_path))
         elif st == TaskStatus.FAILED:
-            self.status_label.setText(tr("status.failed"))
+            self._eta_text = ""
+            self.status_label.setText(f"{tr('status.failed')} ⓘ")
+            self.status_label.setCursor(Qt.CursorShape.PointingHandCursor)
             self.status_label.setStyleSheet(
-                "color: #EF4444; font-size: 11px; font-weight: 700; background: transparent;"
+                "color: #FF6B6B; font-size: 11px; font-weight: 700; background: transparent;"
             )
             self.status_label.setToolTip(self.task.error_message)
             self.progress_bar.setVisible(False)
             self.open_btn.setVisible(False)
         elif st == TaskStatus.CANCELLED:
+            self._eta_text = ""
             self.status_label.setText(tr("status.cancelled"))
             self.status_label.setStyleSheet("color: #F59E0B; font-size: 11px; background: transparent;")
             self.progress_bar.setVisible(False)
             self.open_btn.setVisible(False)
+
+    def _on_status_clicked(self) -> None:
+        if self.task.status != TaskStatus.FAILED or not self.task.error_message:
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle(tr("queue.error_dialog_title"))
+        dlg.resize(520, 300)
+        lay = QVBoxLayout(dlg)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(10)
+
+        header = QLabel(f"{self.task.file_info.name} → {self.task.target_format.upper()}")
+        header.setStyleSheet("font-weight: 600;")
+        lay.addWidget(header)
+
+        box = QPlainTextEdit(self.task.error_message)
+        box.setReadOnly(True)
+        lay.addWidget(box, stretch=1)
+
+        row = QHBoxLayout()
+        status_note = QLabel("")
+        status_note.setObjectName("MutedText")
+        row.addWidget(status_note)
+        row.addStretch()
+
+        copy_btn = QPushButton(tr("queue.copy_error"))
+
+        def _copy() -> None:
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(self.task.error_message)
+                status_note.setText(tr("queue.error_copied"))
+
+        copy_btn.clicked.connect(_copy)
+        close_btn = QPushButton(tr("settings.close"))
+        close_btn.clicked.connect(dlg.accept)
+        row.addWidget(copy_btn)
+        row.addWidget(close_btn)
+        lay.addLayout(row)
+        dlg.exec()
 
     def retranslate_ui(self) -> None:
         self.target_label.setText(tr("queue.target_label"))
         for idx in range(self.target_combo.count()):
             fmt = self.target_combo.itemData(idx)
             if fmt:
-                self.target_combo.set_item_tooltip(idx, get_format_tooltip(str(fmt)))
+                display = tr("queue.target_extract") if str(fmt) == "extract" else str(fmt).upper()
+                self.target_combo.setItemText(idx, display)
+                self.target_combo.set_item_tooltip(idx, get_format_tooltip(str(fmt), display))
         self.up_btn.setToolTip(tr("queue.move_up"))
         self.down_btn.setToolTip(tr("queue.move_down"))
         self.open_btn.setToolTip(tr("queue.open_output"))

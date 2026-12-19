@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import datetime
 from pathlib import Path
+import re
 import threading
 from typing import Callable
 
 from core.models import ConversionTask, FileCategory, FileInfo, OptionSpec
 
 ProgressCallback = Callable[[int], None]
+EtaCallback = Callable[[float | None], None]
 
 
 class BaseConverter(ABC):
@@ -34,6 +37,7 @@ class BaseConverter(ABC):
         progress_callback: ProgressCallback | None = None,
         cancel_event: threading.Event | None = None,
         ffmpeg_path: str = "",
+        eta_callback: EtaCallback | None = None,
     ) -> list[Path]:
         """Execute conversion and return list of created output file paths."""
 
@@ -79,21 +83,58 @@ class ConverterRegistry:
         return conv.get_options(file_info, target_format)
 
 
+_INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def format_output_stem(
+    source_stem: str, target_format: str, naming_template: str = "{name}"
+) -> str:
+    now = datetime.now()
+    tmpl = (naming_template or "{name}").strip() or "{name}"
+    try:
+        rendered = tmpl.format(
+            name=source_stem,
+            target=target_format.lstrip("."),
+            date=now.strftime("%Y%m%d"),
+            time=now.strftime("%H%M%S"),
+        )
+    except Exception:
+        rendered = source_stem
+    cleaned = _INVALID_FILENAME_CHARS.sub("_", rendered).strip(" .")
+    return cleaned or source_stem
+
+
 def resolve_output_path(
     source_path: Path,
     target_format: str,
     output_dir: Path | None,
     conflict_policy: str = "rename",
+    naming_template: str = "{name}",
 ) -> Path:
     dest_dir = output_dir if output_dir else source_path.parent
     dest_dir.mkdir(parents=True, exist_ok=True)
 
-    stem = source_path.name
-    if stem.lower().endswith(".tar.gz"):
-        stem = stem[:-7]
+    raw_stem = source_path.name
+    if raw_stem.lower().endswith(".tar.gz"):
+        raw_stem = raw_stem[:-7]
     else:
-        stem = source_path.stem
+        raw_stem = source_path.stem
 
+    # Special target: extract archive into a subfolder
+    if target_format == "extract":
+        base_folder_name = format_output_stem(raw_stem, "extracted", naming_template)
+        if base_folder_name == raw_stem:
+            base_folder_name = f"{raw_stem}_extracted"
+        candidate = dest_dir / base_folder_name
+        if not candidate.exists() or conflict_policy in ("overwrite", "skip"):
+            return candidate
+        index = 1
+        while candidate.exists():
+            candidate = dest_dir / f"{base_folder_name}_{index}"
+            index += 1
+        return candidate
+
+    stem = format_output_stem(raw_stem, target_format, naming_template)
     ext = target_format.lstrip(".")
     candidate = dest_dir / f"{stem}.{ext}"
 

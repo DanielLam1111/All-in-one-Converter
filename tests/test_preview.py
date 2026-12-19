@@ -47,12 +47,18 @@ def test_preview_image_pdf_text_and_zip(tmp_path: Path) -> None:
     assert res_csv.kind == "text"
     assert "Alice,98" in res_csv.text
 
-    # 4. ZIP archive -> no preview (kind == "none")
+    # 4. ZIP archive -> file list text preview; unknown binary -> no preview
     zpath = tmp_path / "archive.zip"
     with zipfile.ZipFile(zpath, "w") as zf:
         zf.writestr("readme.txt", "hello")
     res_zip = generate_preview(detect_file(zpath))
-    assert res_zip.kind == "none"
+    assert res_zip.kind == "text"
+    assert "readme.txt" in res_zip.text
+
+    bin_path = tmp_path / "mystery.bin"
+    bin_path.write_bytes(b"\x00\x01\x02\x03\x04\x05")
+    res_bin = generate_preview(detect_file(bin_path))
+    assert res_bin.kind == "none"
 
 
 def test_preview_video_and_audio_with_ffmpeg(tmp_path: Path) -> None:
@@ -90,7 +96,7 @@ def test_preview_video_and_audio_with_ffmpeg(tmp_path: Path) -> None:
     assert res_wav.image_bytes is not None and res_wav.image_bytes.startswith(b"\x89PNG")
 
 
-def test_gui_preview_visibility_png_vs_zip(tmp_path: Path, monkeypatch, qapp) -> None:
+def test_gui_preview_visibility_png_vs_unknown(tmp_path: Path, monkeypatch, qapp) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
 
     from ui.main_window import MainWindow
@@ -111,15 +117,18 @@ def test_gui_preview_visibility_png_vs_zip(tmp_path: Path, monkeypatch, qapp) ->
     win.preview_loader._pool.waitForDone(5000)
     app.processEvents()
 
-    # Row 0 (PNG) should show preview box
+    # Row 0 (PNG) should show image preview
     win.queue_list.setCurrentRow(0)
     app.processEvents()
     assert not win.options_panel.preview_box.isHidden()
+    assert not win.options_panel.preview_image_label.isHidden()
 
-    # Row 1 (ZIP) should hide preview box
+    # Row 1 (ZIP) should show archive contents text preview
     win.queue_list.setCurrentRow(1)
     app.processEvents()
-    assert win.options_panel.preview_box.isHidden()
+    assert not win.options_panel.preview_box.isHidden()
+    assert not win.options_panel.preview_text_edit.isHidden()
+    assert "a.txt" in win.options_panel.preview_text_edit.toPlainText()
 
     win.close()
     app.processEvents()

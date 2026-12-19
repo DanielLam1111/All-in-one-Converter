@@ -31,7 +31,6 @@
   "fmt.xlsx": "Native Microsoft Excel workbook spreadsheet format.",
   "fmt.json": "Structured data interchange format widely used by web APIs and software configurations.",
   "fmt.yaml": "Human-friendly structured config format commonly used in DevOps and developer workflows.",
-
   "opt.quality": "Controls lossy compression quality (1–100%). Higher values look sharper but create larger files.",
   "opt.lossless": "Compresses without discarding any pixel data. Produces crisp images at larger file sizes.",
   "opt.png_compress_level": "Deflate effort for PNG (0 = fastest/largest, 9 = slowest/smallest). Image quality stays identical.",
@@ -77,14 +76,12 @@
   "opt.theme": "Switch between native Windows 11 Dark and Light appearance.",
   "opt.conflict_policy": "Action taken when a converted file with the same name already exists.",
   "opt.max_workers": "Number of files converted simultaneously during batch conversion (higher uses more CPU).",
-
   "choice.video_codec.libx264": "Best universal compatibility — plays smoothly on Windows, Mac, iOS, Android, and browsers. Reliable CPU encoding.",
   "choice.video_codec.auto_gpu": "Uses your NVIDIA/Intel/AMD GPU hardware encoder for 5–10× faster conversion (auto-falls back to CPU if unavailable).",
   "choice.video_codec.libx265": "High Efficiency (HEVC) — roughly 30–50% smaller files at similar quality, but slower to encode and less compatible on old devices.",
   "choice.video_codec.copy": "Copies the video stream without re-encoding — instant with zero quality loss (auto re-encodes if resolution/FPS changes).",
   "choice.video_codec.libvpx-vp9": "Open-source Google codec built for WebM and web streaming; strong compression efficiency.",
   "choice.video_codec.mpeg4": "Legacy MPEG-4 codec designed for older AVI players and vintage hardware.",
-
   "choice.resolution.original": "Keeps the source video's native width and height without scaling.",
   "choice.resolution.2160": "Ultra HD 4K (2160p height) — maximum sharpness for 4K displays, largest file size.",
   "choice.resolution.1080": "Full HD (1080p height) — crisp standard quality for YouTube, monitors, and sharing.",
@@ -92,12 +89,10 @@
   "choice.resolution.480": "Standard Definition (480p height) — compact file size for quick sharing.",
   "choice.resolution.360": "Low resolution (360p height) — ultra-small file size for tight bandwidth or previews.",
   "choice.resolution.custom": "Specify exact custom output width and height in pixels.",
-
   "choice.preset.ultrafast": "Fastest encoding speed, but produces noticeably larger files for the same CRF.",
   "choice.preset.fast": "Quick encoding with slightly larger files than Balanced.",
   "choice.preset.medium": "Recommended default balancing encoding speed and compression efficiency.",
   "choice.preset.slow": "Takes longer to encode, but squeezes out smaller files at the same visual quality.",
-
   "choice.fps.original": "Preserves the source video's original frame rate.",
   "choice.fps.60": "Ultra-smooth 60 frames/sec — ideal for gaming and fast motion.",
   "choice.fps.30": "Standard 30 frames/sec — great for general video and web sharing.",
@@ -106,13 +101,11 @@
   "choice.fps.15": "Fluid GIF animation at 15 FPS.",
   "choice.fps.12": "Balanced 12 FPS — recommended sweet spot for animated GIFs.",
   "choice.fps.10": "Compact 10 FPS — keeps GIF file size small.",
-
   "choice.audio_mode.aac": "Re-encodes audio to AAC 192 kbps — standard, high-compatibility audio for MP4/MOV.",
   "choice.audio_mode.libopus": "Re-encodes audio to Opus 128 kbps — ideal open codec for WebM.",
   "choice.audio_mode.libmp3lame": "Re-encodes audio to MP3 192 kbps — classic audio format for AVI.",
   "choice.audio_mode.copy": "Keeps the original audio track untouched with zero re-encoding loss.",
   "choice.audio_mode.mute": "Removes the audio track completely to produce a silent video.",
-
   "choice.sample_rate.original": "Preserves the source audio's original sample rate.",
   "choice.sample_rate.48000": "48 kHz — standard for video production, streaming, and modern digital audio.",
   "choice.sample_rate.44100": "44.1 kHz — classic CD music standard with universal compatibility.",
@@ -122,92 +115,92 @@
   "choice.sample_rate.16000": "16 kHz — speech-focused rate, very small file size.",
   "choice.sample_rate.12000": "12 kHz — low-bandwidth speech rate for Opus.",
   "choice.sample_rate.8000": "8 kHz — telephone-grade voice rate, minimum file size.",
-
   "choice.bitrate.320k": "Maximum MP3 quality — virtually indistinguishable from lossless for most listeners.",
   "choice.bitrate.256k": "High music quality with slightly smaller size than 320 kbps.",
   "choice.bitrate.192k": "Recommended balance of crisp music quality and moderate file size.",
   "choice.bitrate.128k": "Standard web/streaming quality — compact size for everyday listening.",
   "choice.bitrate.96k": "Good for podcasts, audiobooks, and voice recordings.",
   "choice.bitrate.64k": "Ultra-compact size suited mainly for spoken voice.",
-
   "choice.channels.original": "Keeps the original channel layout.",
   "choice.channels.2": "2-channel Stereo (Left + Right) — standard for music and video.",
   "choice.channels.1": "1-channel Mono — mixes channels together; cuts voice file size roughly in half.",
-
   "choice.wav_codec.pcm_s16le": "Standard 16-bit CD-quality PCM — compatible with every player and editor.",
   "choice.wav_codec.pcm_s24le": "High-resolution 24-bit studio PCM — wider dynamic range for audio editing.",
   "choice.wav_codec.pcm_f32le": "32-bit floating-point PCM — maximum precision for mastering & DAW workflows.",
-
   "choice.bg_color.#FFFFFF": "Fills transparent areas with solid white — best for documents and light themes.",
   "choice.bg_color.#000000": "Fills transparent areas with solid black — best for dark graphics.",
-
   "choice.ico_size.multi": "Embeds 16, 32, 48, 64, 128, and 256px icons in one .ico so Windows scales sharply everywhere.",
   "choice.ico_size.256": "Single 256×256 high-DPI icon.",
   "choice.ico_size.128": "Single 128×128 medium-large icon.",
   "choice.ico_size.64": "Single 64×64 desktop icon.",
   "choice.ico_size.48": "Single 48×48 classic Windows icon.",
   "choice.ico_size.32": "Single 32×32 small toolbar/favicon icon.",
-
   "choice.pdf_page_size.original": "Sizes each PDF page to exactly match the image dimensions with no cropping.",
   "choice.pdf_page_size.a4": "Standard vertical A4 page (210×297 mm) — ready for printing.",
   "choice.pdf_page_size.a4_landscape": "Horizontal A4 page (297×210 mm) — ideal for wide screenshots or slides.",
   "choice.pdf_page_size.letter": "North American US Letter page (8.5×11 in).",
-
   "choice.pdf_margin.0": "Edge-to-edge full bleed with no border.",
   "choice.pdf_margin.20": "Clean subtle 20pt white margin around content.",
   "choice.pdf_margin.40": "Generous 40pt print-friendly margin.",
-
   "choice.rotate.none": "Keep original orientation unchanged.",
   "choice.rotate.cw_90": "Rotate image 90 degrees clockwise.",
   "choice.rotate.180": "Turn image upside down (180 degrees).",
   "choice.rotate.ccw_90": "Rotate image 90 degrees counter-clockwise.",
   "choice.rotate.flip_h": "Mirror image horizontally (left ↔ right).",
   "choice.rotate.flip_v": "Mirror image vertically (top ↔ bottom).",
-
   "choice.resize_mode.original": "Keep original pixel width and height untouched.",
   "choice.resize_mode.max_1920": "Shrinks larger images so the longest edge is at most 1920px (Full HD).",
   "choice.resize_mode.max_1280": "Shrinks larger images to max 1280px — great for web and email.",
   "choice.resize_mode.max_800": "Shrinks larger images to max 800px — compact thumbnails or previews.",
   "choice.resize_mode.percent": "Scale width and height proportionally by a percentage.",
   "choice.resize_mode.custom": "Enter exact custom pixel width and height.",
-
   "choice.gif_width.original": "Keep original video/image width (may result in a very large GIF).",
   "choice.gif_width.720": "720px wide — sharp high-detail GIF.",
   "choice.gif_width.480": "480px wide — recommended balance of clarity and file size.",
   "choice.gif_width.320": "320px wide — lightweight GIF ideal for chat stickers.",
-
   "choice.pdf_dpi.72": "72 DPI — fast preview quality, smallest image size.",
   "choice.pdf_dpi.150": "150 DPI — crisp screen reading quality (recommended).",
   "choice.pdf_dpi.300": "300 DPI — sharp print-grade resolution, larger output images.",
-
   "choice.pdf_compress_level.none": "Preserves exact original vector text & images; only extracts selected pages and cleans unused data.",
   "choice.pdf_compress_level.medium": "Balanced compression (150 DPI, 75% quality) — noticeably smaller while keeping text readable.",
   "choice.pdf_compress_level.high": "Strong compression (110 DPI, 55% quality) — great for shrinking large scanned PDFs for email.",
   "choice.pdf_compress_level.max": "Maximum compression (72 DPI, 40% quality) — smallest possible file size.",
-
   "choice.compression_level.store": "Bundles files with zero compression — fastest, same size as originals.",
   "choice.compression_level.fast": "Quick light compression with minimal CPU time.",
   "choice.compression_level.normal": "Recommended balance of compression ratio and speed.",
   "choice.compression_level.max": "Highest compression ratio for smallest archive size; takes longer.",
-
   "choice.json_indent.2": "Pretty-printed with 2-space indentation — clean and readable.",
   "choice.json_indent.4": "Pretty-printed with 4-space indentation.",
   "choice.json_indent.0": "Minified single-line JSON with no extra whitespace — smallest file size.",
-
   "choice.csv_delimiter.,": "Standard comma delimiter (,) used globally.",
   "choice.csv_delimiter.;": "Semicolon delimiter (;) commonly used in European Excel locales.",
   "choice.csv_delimiter.tab": "Tab-separated (TSV) — avoids conflicts when text contains commas.",
-
   "choice.csv_encoding.utf-8-sig": "UTF-8 with BOM header — ensures Microsoft Excel opens Chinese/Japanese/Korean text without garbling.",
   "choice.csv_encoding.utf-8": "Standard UTF-8 without BOM — preferred by programmers, scripts, and Linux tools.",
-
   "choice.output_mode.same_dir": "Saves converted files right next to each original file.",
   "choice.output_mode.custom_dir": "Saves all converted outputs into one chosen folder.",
-
   "choice.theme.dark": "Windows 11 Dark graphite appearance for low-light comfort.",
   "choice.theme.light": "Clean Windows 11 Light appearance for bright environments.",
-
   "choice.conflict_policy.rename": "Safely appends _converted_1, _converted_2 if a file with the same name already exists.",
   "choice.conflict_policy.overwrite": "Replaces any existing output file with the same name.",
-  "choice.conflict_policy.skip": "Leaves existing output files untouched and skips re-converting them."
+  "choice.conflict_policy.skip": "Leaves existing output files untouched and skips re-converting them.",
+  "fmt.svg": "Scalable Vector Graphics — resolution-independent XML vector artwork.",
+  "fmt.extract": "Extracts all files from this archive safely into a subfolder.",
+  "opt.svg_dpi": "Rasterization scale when converting vector SVG to pixels (higher DPI = larger & sharper).",
+  "opt.target_size_kb": "Automatically searches quality (and lightly scales if needed) to keep output under this KB limit. Set 0 to use manual quality.",
+  "opt.target_size_mb": "Automatically computes target video bitrate so the output fits under this MB limit (e.g. 8 MB for Discord). Set 0 to use CRF.",
+  "opt.audio_volume": "Adjusts audio loudness or applies broadcast EBU R128 loudness normalization.",
+  "opt.pdf_password_decrypt": "Enter the existing password to unlock a protected PDF before saving.",
+  "opt.pdf_password_encrypt": "Protects the output PDF with strong AES-256 password encryption.",
+  "opt.naming_template": "Pattern for output filenames. Supports {name}, {target}, {date}, and {time}.",
+  "opt.check_updates": "Quietly checks GitHub Releases on startup and notifies you when a newer version is out.",
+  "choice.svg_dpi.72": "72 DPI (1×) — renders at the SVG's native pixel dimensions.",
+  "choice.svg_dpi.150": "150 DPI (~2×) — crisp standard resolution (recommended).",
+  "choice.svg_dpi.300": "300 DPI (~4×) — ultra-sharp high-DPI output for printing or icons.",
+  "choice.audio_volume.original": "Leaves the original audio volume untouched.",
+  "choice.audio_volume.loudnorm": "Applies EBU R128 broadcast loudness normalization (-16 LUFS) for consistent, balanced volume.",
+  "choice.audio_volume.+6dB": "Boosts volume by +6 dB (doubles perceived loudness — great for quiet recordings).",
+  "choice.audio_volume.+3dB": "Gentle +3 dB volume boost.",
+  "choice.audio_volume.-3dB": "Gentle -3 dB volume reduction.",
+  "choice.audio_volume.-6dB": "Reduces volume by -6 dB for overly loud audio."
 }

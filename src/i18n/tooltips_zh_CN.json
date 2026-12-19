@@ -31,7 +31,6 @@
   "fmt.xlsx": "Microsoft Excel 原生工作簿格式。",
   "fmt.json": "结构化数据交换格式，广泛用于 Web API 与配置文件。",
   "fmt.yaml": "易读的层级配置文件格式，常用于 DevOps 与开发工具。",
-
   "opt.quality": "调整有损压缩质量（1–100%）。数值越高画质越清晰，但文件越大。",
   "opt.lossless": "以无损方式压缩，不丢失任何像素细节，但文件体积更大。",
   "opt.png_compress_level": "PNG 压缩计算级别（0 最快/最大，9 最慢/最小），画质完全相同。",
@@ -77,14 +76,12 @@
   "opt.theme": "切换 Windows 11 原生深色或浅色外观。",
   "opt.conflict_policy": "输出目录已存在同名文件时的处理策略。",
   "opt.max_workers": "批量转换时同时处理的任务数（越高越快但占用更多 CPU）。",
-
   "choice.video_codec.libx264": "兼容性最强 — Windows、Mac、手机、电视与浏览器几乎都能流畅播放，CPU 编码稳定可靠。",
   "choice.video_codec.auto_gpu": "自动调用 NVIDIA / Intel / AMD 显卡硬件加速，速度可快 5–10 倍（不可用时自动退回 CPU）。",
   "choice.video_codec.libx265": "高效率编码（HEVC）— 同等画质下体积约小 30–50%，但编码较慢且旧设备可能不支持。",
   "choice.video_codec.copy": "不重新编码直接复制视频流 — 瞬间完成且零画质损失（调整分辨率或帧率时将自动重编码）。",
   "choice.video_codec.libvpx-vp9": "Google 开源编码器，专为 WebM 和网页流媒体优化，压缩效率高。",
   "choice.video_codec.mpeg4": "传统 MPEG-4 编码，主要用于兼容非常老旧的 AVI 播放器。",
-
   "choice.resolution.original": "保持源视频原始分辨率，不缩放。",
   "choice.resolution.2160": "4K Ultra HD（2160p）— 最高清晰度，适合 4K 屏幕，文件最大。",
   "choice.resolution.1080": "Full HD（1080p）— 主流高清标准，适合大屏观看与日常保存。",
@@ -92,12 +89,10 @@
   "choice.resolution.480": "标清（480p）— 文件较小，适合快速传输。",
   "choice.resolution.360": "低分辨率（360p）— 极小体积，适合预览或弱网传输。",
   "choice.resolution.custom": "手动指定输出像素宽和高。",
-
   "choice.preset.ultrafast": "速度最快，但同 CRF 下文件明显更大。",
   "choice.preset.fast": "速度较快，文件略大于平衡模式。",
   "choice.preset.medium": "推荐默认值，兼顾速度与压缩体积。",
   "choice.preset.slow": "耗时较长，但同画质下文件更小。",
-
   "choice.fps.original": "保持源视频原有帧率。",
   "choice.fps.60": "超流畅 60 FPS — 适合游戏与高速运动画面。",
   "choice.fps.30": "标准 30 FPS — 适合一般视频与网页分享。",
@@ -106,13 +101,11 @@
   "choice.fps.15": "流畅 15 FPS GIF 动画。",
   "choice.fps.12": "推荐 12 FPS — GIF 流畅度与体积的最佳平衡。",
   "choice.fps.10": "轻量 10 FPS — 有效控制 GIF 大小。",
-
   "choice.audio_mode.aac": "转码为 AAC 192 kbps — MP4/MOV 最标准的高兼容音频。",
   "choice.audio_mode.libopus": "转码为 Opus 128 kbps — WebM 推荐开源音频。",
   "choice.audio_mode.libmp3lame": "转码为 MP3 192 kbps — AVI 经典高兼容音频。",
   "choice.audio_mode.copy": "直接保留原音轨不重编码，零音质损失。",
   "choice.audio_mode.mute": "完全移除音轨，生成静音视频。",
-
   "choice.sample_rate.original": "保持源音频原有采样率。",
   "choice.sample_rate.48000": "48 kHz — 视频制作与现代数字音频标准。",
   "choice.sample_rate.44100": "44.1 kHz — 经典音乐 CD 标准，兼容性最广。",
@@ -122,92 +115,92 @@
   "choice.sample_rate.16000": "16 kHz — 专注人声频段，体积很小。",
   "choice.sample_rate.12000": "12 kHz — 低带宽 Opus 语音采样率。",
   "choice.sample_rate.8000": "8 kHz — 电话级语音，最小体积。",
-
   "choice.bitrate.320k": "MP3 最高音质，绝大多数人难以与无损分辨。",
   "choice.bitrate.256k": "高音质音乐，体积略小于 320k。",
   "choice.bitrate.192k": "推荐标准 — 音质与文件大小的理想平衡。",
   "choice.bitrate.128k": "常规流媒体质量 — 体积小巧。",
   "choice.bitrate.96k": "适合播客、有声书与人声录音。",
   "choice.bitrate.64k": "极小体积，主要用于纯语音。",
-
   "choice.channels.original": "保持原有声道设置。",
   "choice.channels.2": "双声道立体声 — 音乐与视频标准。",
   "choice.channels.1": "单声道 — 合并左右声道，可显著减小语音文件体积。",
-
   "choice.wav_codec.pcm_s16le": "标准 16-bit CD 级 PCM，所有设备兼容。",
   "choice.wav_codec.pcm_s24le": "高解析 24-bit 录音室 PCM，适合后期编辑。",
   "choice.wav_codec.pcm_f32le": "32-bit 浮点 PCM，专业母带与 DAW 最高精度。",
-
   "choice.bg_color.#FFFFFF": "用纯白色填充透明区域 — 适合文档与浅色界面。",
   "choice.bg_color.#000000": "用纯黑色填充透明区域 — 适合深色图像。",
-
   "choice.ico_size.multi": "单个 .ico 内包含 16~256px 多尺寸，Windows 各缩放比例均清晰。",
   "choice.ico_size.256": "单一 256×256 高清图标。",
   "choice.ico_size.128": "单一 128×128 中大型图标。",
   "choice.ico_size.64": "单一 64×64 桌面图标。",
   "choice.ico_size.48": "单一 48×48 经典图标。",
   "choice.ico_size.32": "单一 32×32 小图标/网站图标。",
-
   "choice.pdf_page_size.original": "每页完全匹配图片原始尺寸，无多余白边且不裁剪。",
   "choice.pdf_page_size.a4": "标准纵向 A4（210×297 mm），便于打印。",
   "choice.pdf_page_size.a4_landscape": "横向 A4（297×210 mm），适合宽屏截图或幻灯片。",
   "choice.pdf_page_size.letter": "美式 Letter 纸张（8.5×11 英寸）。",
-
   "choice.pdf_margin.0": "满版无边距。",
   "choice.pdf_margin.20": "适中 20pt 留白边距。",
   "choice.pdf_margin.40": "宽松 40pt 打印友好边距。",
-
   "choice.rotate.none": "保持原始方向。",
   "choice.rotate.cw_90": "向右（顺时针）旋转 90 度。",
   "choice.rotate.180": "旋转 180 度（上下颠倒）。",
   "choice.rotate.ccw_90": "向左（逆时针）旋转 90 度。",
   "choice.rotate.flip_h": "左右镜像水平翻转。",
   "choice.rotate.flip_v": "上下镜像垂直翻转。",
-
   "choice.resize_mode.original": "保持原始像素尺寸不变。",
   "choice.resize_mode.max_1920": "将大于 1920px 的图片长边缩至 1920px（Full HD）。",
   "choice.resize_mode.max_1280": "长边最大 1280px，适合网页和邮件。",
   "choice.resize_mode.max_800": "长边最大 800px，适合轻量缩略图。",
   "choice.resize_mode.percent": "按百分比等比缩放。",
   "choice.resize_mode.custom": "自定义精确像素宽高。",
-
   "choice.gif_width.original": "保持原宽度（GIF 文件可能非常大）。",
   "choice.gif_width.720": "宽度 720px — 高清晰动图。",
   "choice.gif_width.480": "宽度 480px — 推荐值，清晰度与体积均衡。",
   "choice.gif_width.320": "宽度 320px — 超轻量，适合聊天表情。",
-
   "choice.pdf_dpi.72": "72 DPI — 快速预览，体积最小。",
   "choice.pdf_dpi.150": "150 DPI — 清晰屏幕阅读质量（推荐）。",
   "choice.pdf_dpi.300": "300 DPI — 打印级高分辨率，文字锐利。",
-
   "choice.pdf_compress_level.none": "不重压缩，完整保留原矢量文字与图片，仅拆分页数并清理冗余数据。",
   "choice.pdf_compress_level.medium": "平衡压缩（150 DPI，75% 质量）— 显著减小体积且阅读清晰。",
   "choice.pdf_compress_level.high": "高度压缩（110 DPI，55% 质量）— 适合缩小扫描件以便发邮件。",
   "choice.pdf_compress_level.max": "最大压缩（72 DPI，40% 质量）— 追求最小体积。",
-
   "choice.compression_level.store": "仅打包不压缩 — 最快，大小与原文件相近。",
   "choice.compression_level.fast": "快速轻度压缩，CPU 占用低。",
   "choice.compression_level.normal": "推荐标准，平衡压缩率与速度。",
   "choice.compression_level.max": "最高压缩率，体积最小但耗时更长。",
-
   "choice.json_indent.2": "2 空格缩进美化，最常见且易读。",
   "choice.json_indent.4": "4 空格缩进美化。",
   "choice.json_indent.0": "去除空白压缩为单行，体积最小。",
-
   "choice.csv_delimiter.,": "国际标准逗号（,）分隔。",
   "choice.csv_delimiter.;": "分号（;）分隔，常见于欧洲区域 Excel。",
   "choice.csv_delimiter.tab": "Tab 分隔（TSV），避免字段内含逗号产生冲突。",
-
   "choice.csv_encoding.utf-8-sig": "带 BOM 的 UTF-8 — 确保 Microsoft Excel 双击打开中文不乱码。",
   "choice.csv_encoding.utf-8": "标准无 BOM UTF-8 — 适合脚本、代码与 Linux 工具。",
-
   "choice.output_mode.same_dir": "将转换后的文件保存在原文件同一文件夹。",
   "choice.output_mode.custom_dir": "将所有输出统一保存到指定的自定义文件夹。",
-
   "choice.theme.dark": "Windows 11 原生深色石墨灰外观。",
   "choice.theme.light": "Windows 11 原生浅色外观。",
-
   "choice.conflict_policy.rename": "遇到同名文件自动追加 _converted_1、_converted_2，防止误覆盖。",
   "choice.conflict_policy.overwrite": "直接覆盖已有同名输出文件。",
-  "choice.conflict_policy.skip": "保留已有输出文件并跳过转换。"
+  "choice.conflict_policy.skip": "保留已有输出文件并跳过转换。",
+  "fmt.svg": "可缩放矢量图形（SVG），放大不失真的 XML 矢量格式。",
+  "fmt.extract": "将该压缩包内的所有文件安全解压至新文件夹。",
+  "opt.svg_dpi": "矢量 SVG 转为位图时的渲染密度（DPI 越高越清晰）。",
+  "opt.target_size_kb": "自动二分搜索质量（必要时微缩），精准控制在指定 KB 以内；设 0 使用手动质量滑块。",
+  "opt.target_size_mb": "按时长自动反推码率，精准控制在指定 MB 以内（如 Discord 8 MB）；设 0 使用 CRF。",
+  "opt.audio_volume": "调整输出音量或应用 EBU R128 响度标准化。",
+  "opt.pdf_password_decrypt": "如果原 PDF 加密，输入当前密码以解锁并移除密码。",
+  "opt.pdf_password_encrypt": "为输出的 PDF 添加 AES-256 密码保护。",
+  "opt.naming_template": "自定义输出文件名模板，支持 {name}、{target}、{date}、{time}。",
+  "opt.check_updates": "启动时后台检查 GitHub Releases 新版本。",
+  "choice.svg_dpi.72": "72 DPI（1×）— 按 SVG 原始画布尺寸渲染。",
+  "choice.svg_dpi.150": "150 DPI（约 2×）— 清晰标准分辨率（推荐）。",
+  "choice.svg_dpi.300": "300 DPI（约 4×）— 高清打印/图标级输出。",
+  "choice.audio_volume.original": "保持原有音量不变。",
+  "choice.audio_volume.loudnorm": "应用 EBU R128 广播级响度标准化（-16 LUFS），音量更均衡。",
+  "choice.audio_volume.+6dB": "音量增益 +6 dB（适合较小声的录音）。",
+  "choice.audio_volume.+3dB": "轻度增益 +3 dB。",
+  "choice.audio_volume.-3dB": "轻度衰减 -3 dB。",
+  "choice.audio_volume.-6dB": "大幅衰减 -6 dB。"
 }

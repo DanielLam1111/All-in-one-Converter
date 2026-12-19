@@ -13,21 +13,15 @@ An open-source universal Windows file format converter that can convert almost a
 - **Auto-Detection & Dynamic Format Options**
   - Combines extension normalization, magic-byte sniffing, and `Pillow` / `ffprobe` metadata probing.
   - Dynamically renders the right controls for each conversion:
-    - **PNG → JPG / WEBP**: Compression quality slider (1–100%), rotation & flip, transparency background fill, resize presets/custom dimensions, EXIF stripping.
-    - **HEVC / MKV / MOV → MP4**: Output resolution (`4K`, `1080p`, `720p`, `480p`, `Custom`), video codec (`H.264 CPU`, **Auto GPU Hardware Acceleration NVENC/QSV/AMF**, `H.265`, `Stream Copy`), CRF quality, encoding preset, FPS, time-range trimming, and frame snapshots (`PNG`/`JPG`).
-    - **MP4 → MP3 / WAV / FLAC**: Extract and trim audio directly from video with dynamic sample rate, bitrate, and channel controls.
-    - **WAV → MP3 / FLAC / OPUS**: Sample rate (`48000` / `44100` / `32000` / `22050` / `16000 Hz`), bitrate (`320k`–`64k`), stereo/mono channels, and start/end trimming.
-    - **PDF**: Render to `PNG`/`JPG` (DPI & page range), extract text, or **compress & split pages (`PDF → PDF`)**.
-- **Live Non-Blocking File Previews & Conversion History**
-  - Asynchronous cached previews for images (with checkerboard transparency background), video frames, PDF page 1, audio waveforms, and text/data snippets — automatically hidden for non-previewable archives like ZIP/7Z.
-  - **Conversion History Drawer**: Tracks before/after file sizes (e.g. `1.5 MB → 240 KB (-84%)`) with one-click **Copy File to Clipboard** and **Open Folder**.
-- **Flexible Queue & Multi-File Merge Actions**
-  - Convert just the **selected file** (auto-removes from the queue on completion) or **Convert All** in parallel.
-  - **Multi-File Merge**: Combine multiple images into a single **PDF** or animated **GIF**, merge multiple **PDFs**, or pack any set of files into **ZIP / 7Z / TAR.GZ / TAR**.
-- **Multilingual & Themeable**
-  - **English by default**, with instant live switching across **English, 繁體中文, 简体中文, 日本語, 한국어, and Español** (auto-discovered from `src/i18n/*.json` so adding a new language takes a single JSON file), plus **Dark** and **Light** themes.
-- **Zero-Friction FFmpeg Setup**
-  - Automatically detects system `ffmpeg` or provides a **one-click in-app Auto-Download FFmpeg** button if missing.
+    - **Images (incl. SVG)**: Compression quality slider (1–100%), **target max file size (KB)** auto-compression, rotation & flip, transparency fill, resize presets/custom dimensions, EXIF stripping, and **live estimated output size**.
+    - **Video (HEVC / MKV / MOV / MP4)**: Output resolution (`4K`–`360p`/`Custom`), **target max file size (MB)**, Auto GPU Hardware Acceleration (NVENC/QSV/AMF), CRF, FPS, time-range trimming, **live ETA remaining time**, and frame snapshots (`PNG`/`JPG`).
+    - **Audio (WAV / MP3 / FLAC / OPUS)**: Sample rate, bitrate, channels, **EBU R128 loudness normalization / volume gain**, and start/end trimming.
+    - **PDF**: Render to `PNG`/`JPG`, extract text, **compress & split pages**, and **AES-256 password encryption / unlocking**.
+    - **Archives (ZIP / 7Z / TAR / TAR.GZ)**: Repack between formats, preview internal file lists, or **one-click Extract to Folder**.
+- **Interactive Previews, Presets, Tooltips & History**
+  - Asynchronous cached previews (click any preview image to open full **Lightbox** view), **Quick Presets** (e.g. Form < 500 KB, Discord < 8 MB), **instant 6-language hover tooltips** on every format & option, drag-and-drop queue reordering, remembered format/window preferences, and **Conversion History** with before/after size comparison & one-click **Copy File**.
+- **Native Windows 11 Fluent Design & Multilingual**
+  - Authentic Windows 11 Dark/Light themes with native DWM titlebar sync, **English by default** with 6 languages (`EN`, `繁中`, `简中`, `日本語`, `한국어`, `ES`), custom output filename templates, one-click **Auto-Download FFmpeg**, and non-intrusive GitHub update notifications.
 
 ---
 
@@ -35,11 +29,11 @@ An open-source universal Windows file format converter that can convert almost a
 
 | Category | Input Formats | Output Formats |
 | :--- | :--- | :--- |
-| **Image** | PNG, JPG/JPEG, WEBP, BMP, TIFF, GIF, ICO, HEIC/HEIF, AVIF | JPG, PNG, WEBP, PDF, BMP, TIFF, ICO, GIF |
+| **Image** | PNG, JPG/JPEG, WEBP, BMP, TIFF, GIF, ICO, HEIC/HEIF, AVIF, SVG | JPG, PNG, WEBP, PDF, BMP, TIFF, ICO, GIF |
 | **Video** | MP4, MKV, MOV, AVI, WEBM, HEVC/H.265, FLV, WMV, M4V, TS | MP4, MKV, WEBM, MOV, AVI, GIF, MP3, WAV, FLAC, AAC, M4A, OGG, OPUS, PNG, JPG |
 | **Audio** | WAV, MP3, FLAC, AAC, M4A, OGG, OPUS, WMA, AIFF | MP3, WAV, FLAC, AAC, M4A, OGG, OPUS |
-| **Document** | PDF, MD, TXT, HTML, DOCX | PNG, JPG (from PDF), PDF (compress/split), HTML, TXT, MD, DOCX |
-| **Archive** | ZIP, 7Z, TAR, TAR.GZ / TGZ | ZIP, 7Z, TAR, TAR.GZ |
+| **Document** | PDF, MD, TXT, HTML, DOCX | PNG, JPG (from PDF), PDF (compress/split/encrypt/unlock), HTML, TXT, MD, DOCX |
+| **Archive** | ZIP, 7Z, TAR, TAR.GZ / TGZ | Extract to Folder, ZIP, 7Z, TAR, TAR.GZ |
 | **Data** | CSV, XLSX, JSON, YAML/YML | CSV, XLSX, JSON, YAML |
 
 ---

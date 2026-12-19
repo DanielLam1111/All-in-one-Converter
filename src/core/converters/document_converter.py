@@ -18,7 +18,7 @@ from core.models import (
     SliderOption,
     TextOption,
 )
-from core.registry import BaseConverter, ProgressCallback
+from core.registry import BaseConverter, EtaCallback, ProgressCallback
 
 
 class _HTMLTextExtractor(HTMLParser):
@@ -284,6 +284,18 @@ class DocumentConverter(BaseConverter):
                         default="",
                         placeholder_key="opt.page_range_placeholder",
                     ),
+                    TextOption(
+                        key="pdf_password_decrypt",
+                        label_key="opt.pdf_password_decrypt",
+                        default="",
+                        placeholder_key="opt.pdf_password_decrypt_ph",
+                    ),
+                    TextOption(
+                        key="pdf_password_encrypt",
+                        label_key="opt.pdf_password_encrypt",
+                        default="",
+                        placeholder_key="opt.pdf_password_encrypt_ph",
+                    ),
                 ]
             )
         elif tgt == "pdf":
@@ -308,6 +320,7 @@ class DocumentConverter(BaseConverter):
         progress_callback: ProgressCallback | None = None,
         cancel_event: threading.Event | None = None,
         ffmpeg_path: str = "",
+        eta_callback: EtaCallback | None = None,
     ) -> list[Path]:
         src = task.file_info.detected_format
         tgt = task.target_format.lower()
@@ -417,6 +430,12 @@ class DocumentConverter(BaseConverter):
         outputs: list[Path] = []
         try:
             with pymupdf.open(str(input_path)) as doc:
+                if doc.needs_pass:
+                    decrypt_pw = str(opts.get("pdf_password_decrypt", ""))
+                    if not decrypt_pw or not doc.authenticate(decrypt_pw):
+                        raise ConversionError(
+                            "PDF is password-protected. Please enter the current password to unlock it."
+                        )
                 total = len(doc)
                 if total == 0:
                     raise ConversionError("PDF document has 0 pages.")
@@ -435,6 +454,14 @@ class DocumentConverter(BaseConverter):
                 if tgt == "pdf":
                     page_indices = _parse_page_range(str(opts.get("page_range", "")), total)
                     comp = str(opts.get("pdf_compress_level", "medium"))
+                    encrypt_pw = str(opts.get("pdf_password_encrypt", "")).strip()
+                    save_extra: dict = {}
+                    if encrypt_pw:
+                        save_extra = {
+                            "encryption": pymupdf.PDF_ENCRYPT_AES_256,
+                            "user_pw": encrypt_pw,
+                            "owner_pw": encrypt_pw,
+                        }
                     out_doc = pymupdf.open()
                     try:
                         if comp == "none":
@@ -445,7 +472,7 @@ class DocumentConverter(BaseConverter):
                                 if progress_callback:
                                     progress_callback(int((step + 1) / len(page_indices) * 95))
                             out_doc.save(
-                                str(output_path), garbage=4, deflate=True, clean=True
+                                str(output_path), garbage=4, deflate=True, clean=True, **save_extra
                             )
                         else:
                             import io
@@ -468,7 +495,7 @@ class DocumentConverter(BaseConverter):
                                 new_page.insert_image(new_page.rect, stream=buf.getvalue())
                                 if progress_callback:
                                     progress_callback(int((step + 1) / len(page_indices) * 95))
-                            out_doc.save(str(output_path), garbage=4, deflate=True)
+                            out_doc.save(str(output_path), garbage=4, deflate=True, **save_extra)
                     finally:
                         out_doc.close()
                     if progress_callback:

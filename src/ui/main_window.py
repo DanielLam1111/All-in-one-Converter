@@ -4,9 +4,9 @@ from datetime import datetime
 import os
 from pathlib import Path
 import subprocess
-import tempfile
+import webbrowser
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import (
     QDragEnterEvent,
     QDragLeaveEvent,
@@ -15,6 +15,7 @@ from PySide6.QtGui import (
     QShortcut,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QComboBox,
     QFileDialog,
@@ -35,7 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.config import AppSettings, get_clipboard_save_dir, save_settings
+from app.config import APP_VERSION, AppSettings, get_clipboard_save_dir, save_settings
 from core.converters import create_default_registry
 from core.detector import detect_file
 from core.ffmpeg_utils import find_ffmpeg
@@ -46,6 +47,7 @@ from core.models import (
     default_options_from_specs,
 )
 from core.preview import PreviewResult
+from core.updater import AsyncUpdateChecker
 from core.worker import ConversionWorkerManager
 from i18n.tooltips import format_tooltip_html, get_choice_tooltip, get_option_tooltip
 from i18n.translator import get_translator, tr
@@ -110,16 +112,20 @@ class MainWindow(QMainWindow):
         self.preview_loader.preview_ready.connect(self._on_preview_ready)
         self._last_output_path: Path | None = None
         self._last_delta_text: str = ""
+        self._update_url: str = ""
+        self._update_version: str = ""
         self._active_batch_tasks: list[ConversionTask] = []
         self._remove_on_success: bool = False
         self._batch_total = 0
         self._batch_done = 0
         self._batch_ok = 0
         self._batch_fail = 0
+        self.update_checker = AsyncUpdateChecker(self)
+        self.update_checker.update_available.connect(self._on_update_available)
 
         self.setWindowTitle(tr("app.title"))
         self.setWindowIcon(create_app_icon())
-        self.resize(1100, 720)
+        self.resize(self.settings.window_width, self.settings.window_height)
         self.setMinimumSize(860, 560)
         self.setAcceptDrops(True)
 
@@ -129,6 +135,9 @@ class MainWindow(QMainWindow):
         self._apply_theme_and_language()
         self._refresh_ffmpeg_banner()
         self._refresh_queue_state()
+
+        if self.settings.check_updates and os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            QTimer.singleShot(1500, lambda: self.update_checker.start_check(APP_VERSION))
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -222,13 +231,36 @@ class MainWindow(QMainWindow):
         self.ffmpeg_banner.setVisible(False)
         main_layout.addWidget(self.ffmpeg_banner)
 
+        # ── GitHub Update Available Banner ────────────────────────────────────
+        self.update_banner = QFrame()
+        self.update_banner.setObjectName("MergeBar")
+        upd_layout = QHBoxLayout(self.update_banner)
+        upd_layout.setContentsMargins(14, 6, 14, 6)
+        self.update_banner_lbl = QLabel()
+        self.update_banner_lbl.setStyleSheet("font-weight: 500; background: transparent;")
+        self.update_open_btn = QPushButton()
+        self.update_open_btn.setObjectName("PrimaryButton")
+        self.update_open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update_open_btn.clicked.connect(lambda: webbrowser.open(self._update_url) if self._update_url else None)
+        upd_close_btn = QPushButton("✕")
+        upd_close_btn.setObjectName("SmallIconButton")
+        upd_close_btn.setFixedWidth(26)
+        upd_close_btn.clicked.connect(lambda: self.update_banner.setVisible(False))
+        upd_layout.addWidget(self.update_banner_lbl)
+        upd_layout.addStretch()
+        upd_layout.addWidget(self.update_open_btn)
+        upd_layout.addWidget(upd_close_btn)
+        self.update_banner.setVisible(False)
+        main_layout.addWidget(self.update_banner)
+
         # ── Center Split Workspace ────────────────────────────────────────────
         body_wrap = QWidget()
         body_layout = QVBoxLayout(body_wrap)
         body_layout.setContentsMargins(14, 14, 14, 14)
         body_layout.setSpacing(10)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.main_splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter = self.main_splitter
 
         # Left column: DropZone / Queue + Batch Merge Bar
         left_widget = QWidget()
@@ -249,6 +281,9 @@ class MainWindow(QMainWindow):
         self.queue_list.setSpacing(4)
         self.queue_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.queue_list.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.queue_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.queue_list.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.queue_list.model().rowsMoved.connect(self._on_queue_rows_moved)
         self.queue_list.currentRowChanged.connect(self._on_queue_selection_changed)
 
         self.left_stack.addWidget(self.drop_zone)
@@ -309,12 +344,13 @@ class MainWindow(QMainWindow):
             self._apply_options_to_same_format
         )
         self.options_panel.convert_this_requested.connect(self._convert_single_task)
+        self.options_panel.preset_selected.connect(self._on_preset_selected)
 
         splitter.addWidget(left_widget)
         splitter.addWidget(self.options_panel)
         splitter.setStretchFactor(0, 65)
         splitter.setStretchFactor(1, 35)
-        splitter.setSizes([690, 370])
+        splitter.setSizes(self.settings.splitter_sizes)
 
         body_layout.addWidget(splitter)
         main_layout.addWidget(body_wrap, stretch=1)
@@ -394,13 +430,43 @@ class MainWindow(QMainWindow):
         self._paste_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
         self._paste_shortcut.activated.connect(self._on_paste_shortcut)
 
-    def _on_paste_shortcut(self) -> None:
+        self._delete_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Delete), self)
+        self._delete_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._delete_shortcut.activated.connect(self._on_delete_shortcut)
+
+        self._convert_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
+        self._convert_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._convert_shortcut.activated.connect(self._on_convert_shortcut)
+
+        self._cancel_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        self._cancel_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._cancel_shortcut.activated.connect(self._on_cancel_shortcut)
+
+    def _is_focus_in_text_input(self) -> bool:
         focus = QApplication.focusWidget()
-        if isinstance(focus, (QLineEdit, QPlainTextEdit, QSpinBox)) and not getattr(
+        return isinstance(focus, (QLineEdit, QPlainTextEdit, QSpinBox)) and not getattr(
             focus, "isReadOnly", lambda: False
-        )():
+        )()
+
+    def _on_paste_shortcut(self) -> None:
+        if self._is_focus_in_text_input():
             return
         self.paste_from_clipboard()
+
+    def _on_delete_shortcut(self) -> None:
+        if self._is_focus_in_text_input() or self.worker_manager.is_running:
+            return
+        row = self.queue_list.currentRow()
+        if 0 <= row < len(self._tasks):
+            self._remove_task(self._tasks[row].task_id)
+
+    def _on_convert_shortcut(self) -> None:
+        if not self.worker_manager.is_running and self.convert_btn.isEnabled():
+            self._on_convert_or_cancel()
+
+    def _on_cancel_shortcut(self) -> None:
+        if self.worker_manager.is_running:
+            self.worker_manager.cancel_all()
 
     def paste_from_clipboard(self) -> int:
         if self.worker_manager.is_running:
@@ -459,6 +525,7 @@ class MainWindow(QMainWindow):
         sig = self.worker_manager.signals
         sig.task_started.connect(self._on_task_started)
         sig.task_progress.connect(self._on_task_progress)
+        sig.task_eta.connect(self._on_task_eta)
         sig.task_finished.connect(self._on_task_finished)
         sig.task_failed.connect(self._on_task_failed)
         sig.task_cancelled.connect(self._on_task_cancelled)
@@ -511,7 +578,11 @@ class MainWindow(QMainWindow):
 
             info = detect_file(file_path, configured_ffmpeg_path=self.settings.ffmpeg_path)
             targets = self.registry.get_target_formats(info)
-            default_target = targets[0] if targets else ""
+            preferred = self.settings.preferred_targets.get(info.detected_format)
+            if preferred and preferred in targets:
+                default_target = preferred
+            else:
+                default_target = targets[0] if targets else ""
             specs = self.registry.get_options(info, default_target) if default_target else []
             opts = default_options_from_specs(specs)
 
@@ -614,6 +685,27 @@ class MainWindow(QMainWindow):
         self._tasks[idx], self._tasks[new_idx] = self._tasks[new_idx], self._tasks[idx]
         self._rebuild_queue_list(keep_selected_id=task_id)
 
+    def _on_queue_rows_moved(self, *_args) -> None:
+        if self.worker_manager.is_running:
+            return
+        by_id = {t.task_id: t for t in self._tasks}
+        new_order: list[ConversionTask] = []
+        selected_id: str | None = None
+        cur_row = self.queue_list.currentRow()
+        for row in range(self.queue_list.count()):
+            item = self.queue_list.item(row)
+            if item is None:
+                continue
+            tid = str(item.data(Qt.ItemDataRole.UserRole) or "")
+            if tid in by_id:
+                new_order.append(by_id[tid])
+                if row == cur_row:
+                    selected_id = tid
+        if len(new_order) == len(self._tasks):
+            self._tasks = new_order
+            # Rebuild on next tick so QListWidget finishes its internal drop cleanup first
+            QTimer.singleShot(0, lambda sid=selected_id: self._rebuild_queue_list(keep_selected_id=sid))
+
     def _clear_queue(self) -> None:
         if self.worker_manager.is_running:
             return
@@ -687,12 +779,45 @@ class MainWindow(QMainWindow):
         task.progress = 0
         task.error_message = ""
 
+        # Remember preferred target format for this source extension
+        self.settings.preferred_targets[task.file_info.detected_format] = new_target
+        save_settings(self.settings)
+
         w = self._item_widgets.get(task_id)
         if w:
             w.set_target_format_silent(new_target)
             w.refresh_status()
 
         # Auto-select the edited row so the dynamic options panel immediately updates
+        self.queue_list.setCurrentRow(idx)
+        self._on_queue_selection_changed(idx)
+
+    def _on_preset_selected(
+        self, task_id: str, target_format: str, preset_options: dict
+    ) -> None:
+        idx = self._find_task_index(task_id)
+        if idx < 0:
+            return
+        task = self._tasks[idx]
+        targets = self.registry.get_target_formats(task.file_info)
+        if target_format not in targets:
+            return
+        task.target_format = target_format
+        specs = self.registry.get_options(task.file_info, target_format)
+        merged_opts = default_options_from_specs(specs)
+        merged_opts.update(preset_options)
+        task.options = merged_opts
+        task.status = TaskStatus.PENDING
+        task.progress = 0
+        task.error_message = ""
+
+        self.settings.preferred_targets[task.file_info.detected_format] = target_format
+        save_settings(self.settings)
+
+        w = self._item_widgets.get(task_id)
+        if w:
+            w.set_target_format_silent(target_format)
+            w.refresh_status()
         self.queue_list.setCurrentRow(idx)
         self._on_queue_selection_changed(idx)
 
@@ -833,6 +958,7 @@ class MainWindow(QMainWindow):
             output_dir=self.settings.resolved_output_dir(),
             conflict_policy=self.settings.conflict_policy,
             ffmpeg_path=self.settings.ffmpeg_path,
+            naming_template=self.settings.naming_template,
         )
 
     def _on_task_started(self, task_id: str) -> None:
@@ -845,6 +971,16 @@ class MainWindow(QMainWindow):
         if w:
             w.refresh_status()
         self._update_overall_progress()
+
+    def _on_task_eta(self, task_id: str, eta_text: str) -> None:
+        w = self._item_widgets.get(task_id)
+        if w:
+            w.set_eta(eta_text)
+        if eta_text and self._batch_total > 0:
+            self.status_lbl.setText(
+                f"{tr('footer.progress_summary', done=self._batch_done, total=self._batch_total)}"
+                f"  •  {tr('queue.eta_prefix')} {eta_text}"
+            )
 
     def _on_task_finished(self, task_id: str, outputs: list) -> None:
         self._batch_done += 1
@@ -1014,6 +1150,13 @@ class MainWindow(QMainWindow):
         if self._last_output_path:
             _reveal_in_explorer(self._last_output_path)
 
+    def _on_update_available(self, version: str, url: str) -> None:
+        self._update_version = version
+        self._update_url = url
+        self.update_banner_lbl.setText(tr("update.banner_text", version=version))
+        self.update_open_btn.setText(tr("update.download_btn"))
+        self.update_banner.setVisible(True)
+
     def _toggle_history_drawer(self) -> None:
         self.history_drawer.setVisible(not self.history_drawer.isVisible())
 
@@ -1071,6 +1214,9 @@ class MainWindow(QMainWindow):
         self.settings_btn.setText(tr("toolbar.settings"))
         self.ffmpeg_banner_lbl.setText(tr("footer.ffmpeg_missing"))
         self.ffmpeg_dl_btn.setText(tr("footer.ffmpeg_download_btn"))
+        if self._update_version:
+            self.update_banner_lbl.setText(tr("update.banner_text", version=self._update_version))
+        self.update_open_btn.setText(tr("update.download_btn"))
 
         self.merge_bar_lbl.setText(tr("merge.bar_label"))
         self.output_lbl.setText(tr("footer.output_label"))
@@ -1111,7 +1257,18 @@ class MainWindow(QMainWindow):
         self._refresh_queue_state()
 
     def closeEvent(self, event) -> None:
+        self.settings.window_width = self.width()
+        self.settings.window_height = self.height()
+        sizes = self.main_splitter.sizes()
+        if len(sizes) == 2 and all(s > 100 for s in sizes):
+            self.settings.splitter_sizes = sizes
+        try:
+            save_settings(self.settings)
+        except Exception:
+            pass
         self.worker_manager.cancel_all()
         self.worker_manager.pool.waitForDone(2000)
         self.preview_loader._pool.waitForDone(2000)
+        self.options_panel.stop_background_jobs()
+        self.update_checker.stop()
         super().closeEvent(event)

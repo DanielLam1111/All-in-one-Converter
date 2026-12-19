@@ -15,7 +15,7 @@ from core.models import (
     SliderOption,
     TextOption,
 )
-from core.registry import BaseConverter, ProgressCallback
+from core.registry import BaseConverter, EtaCallback, ProgressCallback
 
 AUDIO_TARGET_FORMATS = ["mp3", "wav", "flac", "aac", "m4a", "ogg", "opus"]
 LOSSY_AUDIO_FORMATS = {"mp3", "aac", "m4a", "ogg", "opus"}
@@ -103,6 +103,21 @@ def get_audio_options(target_format: str) -> list[OptionSpec]:
                 ("original", "opt.keep_original"),
                 ("2", "opt.channels_stereo"),
                 ("1", "opt.channels_mono"),
+            ],
+            default="original",
+        )
+    )
+    opts.append(
+        ChoiceOption(
+            key="audio_volume",
+            label_key="opt.audio_volume",
+            choices=[
+                ("original", "opt.keep_original"),
+                ("loudnorm", "opt.vol_loudnorm"),
+                ("+6dB", "+6 dB"),
+                ("+3dB", "+3 dB"),
+                ("-3dB", "-3 dB"),
+                ("-6dB", "-6 dB"),
             ],
             default="original",
         )
@@ -198,6 +213,12 @@ def build_audio_ffmpeg_args(
     if channels != "original":
         args.extend(["-ac", channels])
 
+    vol = str(options.get("audio_volume", "original"))
+    if vol == "loudnorm":
+        args.extend(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"])
+    elif vol in ("+6dB", "+3dB", "-3dB", "-6dB"):
+        args.extend(["-af", f"volume={vol}"])
+
     args.append(str(output_path))
     return args
 
@@ -234,6 +255,7 @@ class AudioConverter(BaseConverter):
         progress_callback: ProgressCallback | None = None,
         cancel_event: threading.Event | None = None,
         ffmpeg_path: str = "",
+        eta_callback: EtaCallback | None = None,
     ) -> list[Path]:
         args = build_audio_ffmpeg_args(
             input_path=task.file_info.path,
@@ -252,5 +274,6 @@ class AudioConverter(BaseConverter):
             progress_callback=progress_callback,
             cancel_event=cancel_event,
             configured_ffmpeg_path=ffmpeg_path,
+            eta_callback=eta_callback,
         )
         return [output_path]

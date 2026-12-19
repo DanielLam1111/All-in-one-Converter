@@ -19,6 +19,7 @@ IMAGE_EXTS = {
     "heic",
     "heif",
     "avif",
+    "svg",
 }
 
 VIDEO_EXTS = {
@@ -103,7 +104,7 @@ def normalize_extension(path: Path) -> str:
 def _sniff_magic(path: Path) -> str | None:
     try:
         with path.open("rb") as f:
-            header = f.read(32)
+            header = f.read(512)
     except OSError:
         return None
 
@@ -155,6 +156,9 @@ def _sniff_magic(path: Path) -> str | None:
     # Note: ZIP magic (PK\x03\x04) is shared by .zip, .docx, .xlsx so rely on ext for office files
     if header.startswith((b"PK\x03\x04", b"PK\x05\x06")):
         return "zip"
+    head_lower = header.lstrip().lower()
+    if head_lower.startswith(b"<svg") or (head_lower.startswith(b"<?xml") and b"<svg" in head_lower):
+        return "svg"
     return None
 
 
@@ -174,7 +178,22 @@ def _category_for_format(fmt: str) -> FileCategory:
     return FileCategory.UNKNOWN
 
 
-def _probe_image_meta(path: Path) -> dict[str, Any]:
+def _probe_image_meta(path: Path, detected_format: str = "") -> dict[str, Any]:
+    if detected_format == "svg":
+        try:
+            import pymupdf
+
+            with pymupdf.open(str(path)) as doc:
+                if len(doc) > 0:
+                    rect = doc[0].rect
+                    return {
+                        "width": int(round(rect.width)),
+                        "height": int(round(rect.height)),
+                        "mode": "SVG",
+                    }
+        except Exception:
+            return {}
+        return {}
     try:
         from PIL import Image
 
@@ -232,7 +251,7 @@ def detect_file(path: Path | str, configured_ffmpeg_path: str = "") -> FileInfo:
     metadata: dict[str, Any] = {}
 
     if category == FileCategory.IMAGE:
-        metadata.update(_probe_image_meta(p))
+        metadata.update(_probe_image_meta(p, detected_format=detected))
     elif category in (FileCategory.VIDEO, FileCategory.AUDIO):
         media_meta = probe_media(p, configured_ffmpeg_path=configured_ffmpeg_path)
         metadata.update(media_meta)

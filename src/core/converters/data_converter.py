@@ -15,7 +15,7 @@ from core.models import (
     FileInfo,
     OptionSpec,
 )
-from core.registry import BaseConverter, ProgressCallback
+from core.registry import BaseConverter, EtaCallback, ProgressCallback
 
 DATA_TARGET_FORMATS = ["csv", "xlsx", "json", "yaml"]
 
@@ -225,6 +225,7 @@ class DataConverter(BaseConverter):
         progress_callback: ProgressCallback | None = None,
         cancel_event: threading.Event | None = None,
         ffmpeg_path: str = "",
+        eta_callback: EtaCallback | None = None,
     ) -> list[Path]:
         if cancel_event and cancel_event.is_set():
             raise ConversionCancelledError("Conversion cancelled.")

@@ -6,6 +6,7 @@ import sys
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -66,6 +67,11 @@ class SettingsDialog(QDialog):
         if idx >= 0:
             self.theme_combo.setCurrentIndex(idx)
         gen_form.addRow(tr("settings.theme"), self.theme_combo)
+
+        self.updates_cb = QCheckBox(tr("settings.check_updates"))
+        self.updates_cb.setChecked(self._settings.check_updates)
+        self.updates_cb.setToolTip(get_option_tooltip("check_updates", tr("settings.check_updates")))
+        gen_form.addRow("", self.updates_cb)
         root.addWidget(gen_group)
 
         # 2. Conversion & Performance
@@ -96,6 +102,13 @@ class SettingsDialog(QDialog):
         if idx >= 0:
             self.conflict_combo.setCurrentIndex(idx)
         conv_form.addRow(tr("settings.conflict_policy"), self.conflict_combo)
+
+        self.naming_edit = QLineEdit(self._settings.naming_template)
+        self.naming_edit.setPlaceholderText(tr("settings.naming_template_ph"))
+        self.naming_edit.setToolTip(
+            get_option_tooltip("naming_template", tr("settings.naming_template"))
+        )
+        conv_form.addRow(tr("settings.naming_template"), self.naming_edit)
 
         ffmpeg_row = QHBoxLayout()
         self.ffmpeg_edit = QLineEdit(self._settings.ffmpeg_path)
@@ -227,7 +240,9 @@ class SettingsDialog(QDialog):
     def _save_and_accept(self) -> None:
         self._settings.language = str(self.lang_combo.currentData())
         self._settings.theme = str(self.theme_combo.currentData())
+        self._settings.check_updates = bool(self.updates_cb.isChecked())
         self._settings.max_workers = int(self.workers_spin.value())
         self._settings.conflict_policy = str(self.conflict_combo.currentData())
+        self._settings.naming_template = self.naming_edit.text().strip() or "{name}"
         self._settings.ffmpeg_path = self.ffmpeg_edit.text().strip()
         self.accept()

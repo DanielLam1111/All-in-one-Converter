@@ -31,7 +31,6 @@
   "fmt.xlsx": "Microsoft Excel 標準のワークブック形式。",
   "fmt.json": "Web API や設定ファイルで広く使われる構造化データ形式。",
   "fmt.yaml": "人間が読みやすい階層構造の設定ファイル形式。",
-
   "opt.quality": "非可逆圧縮の画質（1〜100%）。高いほど鮮明ですがサイズが大きくなります。",
   "opt.lossless": "画素データを一切捨てずに圧縮します。劣化なしですがサイズが大きくなります。",
   "opt.png_compress_level": "PNG 圧縮強度（0 最速/最大、9 最遅/最小）。画質は変わりません。",
@@ -77,14 +76,12 @@
   "opt.theme": "Windows 11 ネイティブのダーク / ライト外観を切り替えます。",
   "opt.conflict_policy": "同名の出力ファイルが既に存在する場合の動作。",
   "opt.max_workers": "一括変換時に同時実行するファイル数。",
-
   "choice.video_codec.libx264": "最も高い互換性 — Windows・Mac・スマホ・ブラウザすべてで安定再生。信頼性の高い CPU 圧縮。",
   "choice.video_codec.auto_gpu": "NVIDIA / Intel / AMD GPU ハードウェア加速で 5〜10 倍高速変換（非対応環境では自動で CPU に切替）。",
   "choice.video_codec.libx265": "高効率コーデック（HEVC）— 同画質で約 30〜50% 軽量だが、変換が遅く古い機器では非対応の場合あり。",
   "choice.video_codec.copy": "再エンコードせず映像ストリームをそのままコピー — 瞬時・無劣化（解像度や FPS 変更時は自動再エンコード）。",
   "choice.video_codec.libvpx-vp9": "WebM 向けのオープンソース Google コーデック。高い圧縮効率。",
   "choice.video_codec.mpeg4": "非常に古い AVI プレーヤー互換の従来型 MPEG-4 コーデック。",
-
   "choice.resolution.original": "元動画の解像度をそのまま維持します。",
   "choice.resolution.2160": "4K Ultra HD（2160p）— 最高精細、サイズ最大。",
   "choice.resolution.1080": "Full HD（1080p）— YouTube や PC 向けの標準高画質。",
@@ -92,12 +89,10 @@
   "choice.resolution.480": "SD（480p）— 軽量で素早く共有可能。",
   "choice.resolution.360": "低解像度（360p）— 超軽量サイズ。",
   "choice.resolution.custom": "任意のピクセル幅・高さを指定します。",
-
   "choice.preset.ultrafast": "最速ですが同 CRF でファイルが大きくなります。",
   "choice.preset.fast": "高速エンコード（バランスよりやや大きめ）。",
   "choice.preset.medium": "速度と圧縮率の推奨バランス。",
   "choice.preset.slow": "時間はかかりますが同画質で最小サイズに圧縮。",
-
   "choice.fps.original": "元のフレームレートを維持します。",
   "choice.fps.60": "滑らかな 60 FPS — ゲームや動きの激しい映像向け。",
   "choice.fps.30": "標準 30 FPS — 一般的な動画に最適。",
@@ -106,13 +101,11 @@
   "choice.fps.15": "スムーズな 15 FPS GIF。",
   "choice.fps.12": "推奨 12 FPS — GIF の滑らかさと容量の最良バランス。",
   "choice.fps.10": "軽量 10 FPS — GIF のサイズを抑えます。",
-
   "choice.audio_mode.aac": "AAC 192 kbps へ再エンコード — MP4/MOV の標準音声。",
   "choice.audio_mode.libopus": "Opus 128 kbps へ再エンコード — WebM 推奨音声。",
   "choice.audio_mode.libmp3lame": "MP3 192 kbps へ再エンコード — AVI 向け音声。",
   "choice.audio_mode.copy": "元の音声を無劣化でそのままコピーします。",
   "choice.audio_mode.mute": "音声を削除して無音動画にします。",
-
   "choice.sample_rate.original": "元のサンプルレートを維持します。",
   "choice.sample_rate.48000": "48 kHz — 動画・配信の標準周波数。",
   "choice.sample_rate.44100": "44.1 kHz — 音楽 CD 標準の高い互換性。",
@@ -122,92 +115,92 @@
   "choice.sample_rate.16000": "16 kHz — 会話向け超軽量設定。",
   "choice.sample_rate.12000": "12 kHz — 低帯域 Opus 音声向け。",
   "choice.sample_rate.8000": "8 kHz — 電話品質、最小サイズ。",
-
   "choice.bitrate.320k": "MP3 最高音質 — 可逆音源にほぼ匹敵。",
   "choice.bitrate.256k": "高音質音楽向け。",
   "choice.bitrate.192k": "推奨バランス — 高音質かつ適度なサイズ。",
   "choice.bitrate.128k": "標準的な軽量ストリーミング音質。",
   "choice.bitrate.96k": "ポッドキャストや朗読に最適。",
   "choice.bitrate.64k": "音声会話向けの超軽量設定。",
-
   "choice.channels.original": "元のチャンネル構成を維持。",
   "choice.channels.2": "ステレオ（左右 2ch）— 音楽・動画の標準。",
   "choice.channels.1": "モノラル（1ch）— 音声ファイル容量を大幅削減。",
-
   "choice.wav_codec.pcm_s16le": "標準 16-bit CD 品質 PCM。",
   "choice.wav_codec.pcm_s24le": "高解像 24-bit スタジオ品質 PCM。",
   "choice.wav_codec.pcm_f32le": "32-bit 浮動小数点 PCM（マスタリング・DAW 向け）。",
-
   "choice.bg_color.#FFFFFF": "透過部分を白で塗りつぶします。",
   "choice.bg_color.#000000": "透過部分を黒で塗りつぶします。",
-
   "choice.ico_size.multi": "16〜256px の複数サイズを 1 つの .ico に格納します。",
   "choice.ico_size.256": "256×256 単一高解像アイコン。",
   "choice.ico_size.128": "128×128 アイコン。",
   "choice.ico_size.64": "64×64 デスクトップアイコン。",
   "choice.ico_size.48": "48×48 標準アイコン。",
   "choice.ico_size.32": "32×32 小型アイコン / Favicon。",
-
   "choice.pdf_page_size.original": "元画像サイズにぴったり合わせます。",
   "choice.pdf_page_size.a4": "A4 縦（210×297 mm）印刷標準。",
   "choice.pdf_page_size.a4_landscape": "A4 横（297×210 mm）スライドや横長画像向け。",
   "choice.pdf_page_size.letter": "米国レターサイズ（8.5×11 インチ）。",
-
   "choice.pdf_margin.0": "余白なし（全面配置）。",
   "choice.pdf_margin.20": "適度な 20pt 余白。",
   "choice.pdf_margin.40": "広めの 40pt 印刷向け余白。",
-
   "choice.rotate.none": "元の向きを維持。",
   "choice.rotate.cw_90": "時計回りに 90° 回転。",
   "choice.rotate.180": "180° 回転（上下逆さま）。",
   "choice.rotate.ccw_90": "反時計回りに 90° 回転。",
   "choice.rotate.flip_h": "左右に鏡像反転。",
   "choice.rotate.flip_v": "上下に鏡像反転。",
-
   "choice.resize_mode.original": "元のサイズを維持します。",
   "choice.resize_mode.max_1920": "長辺を最大 1920px（Full HD）に縮小。",
   "choice.resize_mode.max_1280": "長辺を最大 1280px に縮小（Web・メール向け）。",
   "choice.resize_mode.max_800": "長辺を最大 800px に縮小（サムネイル向け）。",
   "choice.resize_mode.percent": "パーセント指定で縦横比を保ってリサイズ。",
   "choice.resize_mode.custom": "任意のピクセル幅・高さを指定。",
-
   "choice.gif_width.original": "元の幅を維持（非常に大きくなる場合あり）。",
   "choice.gif_width.720": "幅 720px — 高精細 GIF。",
   "choice.gif_width.480": "幅 480px — 画質と容量の推奨バランス。",
   "choice.gif_width.320": "幅 320px — 軽量スタンプ向け。",
-
   "choice.pdf_dpi.72": "72 DPI — プレビュー向け最小サイズ。",
   "choice.pdf_dpi.150": "150 DPI — 画面閲覧に最適な推奨画質。",
   "choice.pdf_dpi.300": "300 DPI — 印刷品質の高精細出力。",
-
   "choice.pdf_compress_level.none": "再圧縮せず、元のベクター文字・画像を保持したままページ抽出と最適化のみ実行。",
   "choice.pdf_compress_level.medium": "バランス圧縮（150 DPI・品質 75%）— 読みやすさを保ちつつ軽量化。",
   "choice.pdf_compress_level.high": "高圧縮（110 DPI・品質 55%）— 大きなスキャン PDF のメール添付に最適。",
   "choice.pdf_compress_level.max": "最大圧縮（72 DPI・品質 40%）— 最小サイズ優先。",
-
   "choice.compression_level.store": "無圧縮でまとめるのみ（最速）。",
   "choice.compression_level.fast": "高速な軽度圧縮。",
   "choice.compression_level.normal": "推奨バランス。",
   "choice.compression_level.max": "最高圧縮率（最小サイズ、やや低速）。",
-
   "choice.json_indent.2": "2 スペース整形（読みやすい標準）。",
   "choice.json_indent.4": "4 スペース整形。",
   "choice.json_indent.0": "空白なしの 1 行最小化。",
-
   "choice.csv_delimiter.,": "標準のカンマ区切り（,）。",
   "choice.csv_delimiter.;": "セミコロン区切り（;）。",
   "choice.csv_delimiter.tab": "タブ区切り（TSV）。",
-
   "choice.csv_encoding.utf-8-sig": "BOM 付き UTF-8 — Excel で日本語が文字化けせず開けます。",
   "choice.csv_encoding.utf-8": "標準の BOM なし UTF-8（プログラム・Linux 向け）。",
-
   "choice.output_mode.same_dir": "元のファイルと同じフォルダに保存します。",
   "choice.output_mode.custom_dir": "指定した 1 つのフォルダにまとめて保存します。",
-
   "choice.theme.dark": "目に優しい Windows 11 ダーク外観。",
   "choice.theme.light": "明るい環境で見やすい Windows 11 ライト外観。",
-
   "choice.conflict_policy.rename": "同名ファイルがある場合 _converted_1 等を自動付与します。",
   "choice.conflict_policy.overwrite": "既存の同名ファイルを上書きします。",
-  "choice.conflict_policy.skip": "既存ファイルをそのまま残し変換をスキップします。"
+  "choice.conflict_policy.skip": "既存ファイルをそのまま残し変換をスキップします。",
+  "fmt.svg": "拡大しても劣化しない XML ベースのベクター画像形式。",
+  "fmt.extract": "アーカイブ内のすべてのファイルを新しいフォルダへ安全に展開します。",
+  "opt.svg_dpi": "SVG を画像化する際の密度（高いほど高精細）。",
+  "opt.target_size_kb": "指定 KB 以下に収まるよう画質を自動最適化（0 で手動画質）。",
+  "opt.target_size_mb": "動画の長さから目標ビットレートを自動算出し指定 MB 以下に収めます（0 で CRF）。",
+  "opt.audio_volume": "音量の増減や EBU R128 ラウドネス正規化を適用します。",
+  "opt.pdf_password_decrypt": "暗号化 PDF を解除するための既存パスワード。",
+  "opt.pdf_password_encrypt": "出力 PDF を AES-256 パスワードで保護します。",
+  "opt.naming_template": "出力ファイル名の書式（{name}, {target}, {date}, {time} 対応）。",
+  "opt.check_updates": "起動時にバックグラウンドで GitHub の最新版を確認します。",
+  "choice.svg_dpi.72": "72 DPI (1×) — SVG の等倍サイズ。",
+  "choice.svg_dpi.150": "150 DPI (2×) — 標準高精細（推奨）。",
+  "choice.svg_dpi.300": "300 DPI (4×) — 印刷・高解像度アイコン向け。",
+  "choice.audio_volume.original": "元の音量を維持します。",
+  "choice.audio_volume.loudnorm": "EBU R128 放送基準（-16 LUFS）で音量を均一化します。",
+  "choice.audio_volume.+6dB": "+6 dB 増幅（小さめの録音に最適）。",
+  "choice.audio_volume.+3dB": "+3 dB 軽く増幅。",
+  "choice.audio_volume.-3dB": "-3 dB 軽く低減。",
+  "choice.audio_volume.-6dB": "-6 dB 音量を下げます。"
 }

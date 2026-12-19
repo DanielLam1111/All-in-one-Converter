@@ -7,6 +7,7 @@ from typing import Callable
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from core.converters.merge_converter import run_merge_task
+from core.ffmpeg_utils import format_eta
 from core.models import (
     ConversionCancelledError,
     ConversionTask,
@@ -27,6 +28,7 @@ class _ConversionRunnable(QRunnable):
         cancel_event: threading.Event,
         signals: "WorkerSignals",
         on_done_callback: Callable[[], None] | None = None,
+        naming_template: str = "{name}",
     ) -> None:
         super().__init__()
         self.task = task
@@ -37,6 +39,7 @@ class _ConversionRunnable(QRunnable):
         self.cancel_event = cancel_event
         self.signals = signals
         self.on_done_callback = on_done_callback
+        self.naming_template = naming_template
 
     def run(self) -> None:
         try:
@@ -71,6 +74,7 @@ class _ConversionRunnable(QRunnable):
                 target_format=self.task.target_format,
                 output_dir=self.output_dir,
                 conflict_policy=self.conflict_policy,
+                naming_template=self.naming_template,
             )
 
             if self.conflict_policy == "skip" and out_path.exists():
@@ -86,12 +90,16 @@ class _ConversionRunnable(QRunnable):
                 self.task.progress = clamped
                 self.signals.task_progress.emit(tid, clamped)
 
+            def _on_eta(eta_sec: float | None) -> None:
+                self.signals.task_eta.emit(tid, format_eta(eta_sec))
+
             outputs = conv.convert(
                 task=self.task,
                 output_path=out_path,
                 progress_callback=_on_progress,
                 cancel_event=self.cancel_event,
                 ffmpeg_path=self.ffmpeg_path,
+                eta_callback=_on_eta,
             )
             self.task.output_path = outputs[0] if outputs else out_path
             self.task.extra_outputs = outputs[1:] if len(outputs) > 1 else []
@@ -139,6 +147,7 @@ class _MergeRunnable(QRunnable):
 class WorkerSignals(QObject):
     task_started = Signal(str)
     task_progress = Signal(str, int)
+    task_eta = Signal(str, str)
     task_finished = Signal(str, list)
     task_failed = Signal(str, str)
     task_cancelled = Signal(str)
@@ -179,6 +188,7 @@ class ConversionWorkerManager(QObject):
         output_dir: Path | None,
         conflict_policy: str,
         ffmpeg_path: str,
+        naming_template: str = "{name}",
     ) -> None:
         if not tasks:
             return
@@ -197,6 +207,7 @@ class ConversionWorkerManager(QObject):
                 cancel_event=self._cancel_event,
                 signals=self.signals,
                 on_done_callback=self._on_one_done,
+                naming_template=naming_template,
             )
             self.pool.start(runnable)
 

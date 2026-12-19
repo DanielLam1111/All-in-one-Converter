@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+import math
 from pathlib import Path
 import threading
 from typing import Any
@@ -16,7 +18,7 @@ from core.models import (
     OptionSpec,
     SliderOption,
 )
-from core.registry import BaseConverter, ProgressCallback
+from core.registry import BaseConverter, EtaCallback, ProgressCallback
 
 _HEIF_REGISTERED = False
 
@@ -32,6 +34,30 @@ def ensure_heif_registered() -> None:
         _HEIF_REGISTERED = True
     except Exception:
         pass
+
+
+def open_image_any(
+    path: Path, detected_format: str = "", svg_dpi: int = 150
+) -> tuple[Any, bytes | None]:
+    """Open raster or SVG image into a Pillow Image (copy) + optional EXIF bytes."""
+    from PIL import Image, ImageOps
+
+    if detected_format == "svg" or path.suffix.lower() == ".svg":
+        import pymupdf
+
+        scale = max(0.5, svg_dpi / 72.0)
+        with pymupdf.open(str(path)) as doc:
+            if len(doc) == 0:
+                raise ConversionError("Empty SVG file.")
+            pix = doc[0].get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=True)
+            img = Image.frombytes("RGBA", [pix.width, pix.height], pix.samples)
+            return img, None
+
+    ensure_heif_registered()
+    with Image.open(path) as raw_img:
+        exif_bytes = raw_img.info.get("exif")
+        img = ImageOps.exif_transpose(raw_img).copy()
+        return img, exif_bytes
 
 
 def flatten_alpha(img: Any, bg_hex: str = "#FFFFFF") -> Any:
@@ -100,6 +126,109 @@ def resize_image(img: Any, options: dict[str, Any]) -> Any:
     return img
 
 
+def _encode_to_target_size(
+    img: Any,
+    pil_format: str,
+    target_bytes: int,
+    exif_bytes: bytes | None = None,
+    strip_exif: bool = False,
+) -> bytes:
+    """Binary-search quality (and gently downscale if needed) to fit within target_bytes."""
+    from PIL import Image
+
+    work = img
+    for _round in range(4):
+        lo, hi = 10, 95
+        best_data: bytes | None = None
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            buf = io.BytesIO()
+            kwargs: dict[str, Any] = {"format": pil_format, "quality": mid}
+            if pil_format == "JPEG":
+                kwargs["optimize"] = True
+            elif pil_format == "WEBP":
+                kwargs["method"] = 4
+            if exif_bytes and not strip_exif:
+                kwargs["exif"] = exif_bytes
+            work.save(buf, **kwargs)
+            data = buf.getvalue()
+            if len(data) <= target_bytes:
+                best_data = data
+                lo = mid + 1
+            else:
+                hi = mid - 1
+
+        if best_data is not None:
+            return best_data
+
+        # Even at quality=10 it exceeded target_bytes -> scale down proportionally
+        buf_min = io.BytesIO()
+        work.save(buf_min, format=pil_format, quality=10)
+        cur_len = max(1, len(buf_min.getvalue()))
+        scale = min(0.85, math.sqrt(target_bytes / float(cur_len)) * 0.92)
+        new_w = max(32, int(round(work.width * scale)))
+        new_h = max(32, int(round(work.height * scale)))
+        if new_w == work.width and new_h == work.height:
+            return buf_min.getvalue()
+        work = work.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
+    buf_final = io.BytesIO()
+    work.save(buf_final, format=pil_format, quality=10)
+    return buf_final.getvalue()
+
+
+def estimate_image_output_size(
+    path: Path,
+    detected_format: str,
+    target_format: str,
+    options: dict[str, Any],
+) -> int | None:
+    """Estimate output file size in bytes for JPG/WEBP/PNG in-memory (fast preview helper)."""
+    tgt = target_format.lower()
+    if tgt not in ("jpg", "webp", "png"):
+        return None
+    try:
+        svg_dpi = int(options.get("svg_dpi", "150"))
+        img, exif_bytes = open_image_any(path, detected_format, svg_dpi=svg_dpi)
+        img = transform_image(img, options)
+        img = resize_image(img, options)
+
+        strip_exif = bool(options.get("strip_exif", False))
+        bg_color = str(options.get("bg_color", "#FFFFFF"))
+        target_kb = int(options.get("target_size_kb", 0) or 0)
+
+        if tgt == "jpg":
+            out_img = flatten_alpha(img, bg_color)
+            if target_kb > 0:
+                return len(
+                    _encode_to_target_size(out_img, "JPEG", target_kb * 1024, exif_bytes, strip_exif)
+                )
+            buf = io.BytesIO()
+            out_img.save(buf, format="JPEG", quality=int(options.get("quality", 85)), optimize=True)
+            return len(buf.getvalue())
+        if tgt == "webp":
+            if target_kb > 0 and not bool(options.get("lossless", False)):
+                return len(
+                    _encode_to_target_size(img, "WEBP", target_kb * 1024, exif_bytes, strip_exif)
+                )
+            buf = io.BytesIO()
+            img.save(
+                buf,
+                format="WEBP",
+                quality=int(options.get("quality", 85)),
+                lossless=bool(options.get("lossless", False)),
+                method=2,
+            )
+            return len(buf.getvalue())
+        if tgt == "png":
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", compress_level=int(options.get("png_compress_level", 6)))
+            return len(buf.getvalue())
+    except Exception:
+        return None
+    return None
+
+
 def save_images_as_pdf(
     images: list[Any],
     output_path: Path,
@@ -108,7 +237,6 @@ def save_images_as_pdf(
     quality: int = 90,
     bg_hex: str = "#FFFFFF",
 ) -> None:
-    import io
     import pymupdf
 
     doc = pymupdf.open()
@@ -125,7 +253,6 @@ def save_images_as_pdf(
             elif page_size == "a4_landscape":
                 pw, ph = 842.0, 595.0
             else:
-                # 1 px = 0.75 pt at 96 DPI, or keep aspect in points
                 pw = float(iw) + margin_pt * 2
                 ph = float(ih) + margin_pt * 2
 
@@ -160,12 +287,14 @@ class ImageConverter(BaseConverter):
         "heic",
         "heif",
         "avif",
+        "svg",
     }
     _all_targets = ["jpg", "png", "webp", "pdf", "bmp", "tiff", "ico", "gif"]
 
     def get_target_formats(self, file_info: FileInfo) -> list[str]:
-        # Put different formats first, keep same format available at end for compression/resizing
         src = file_info.detected_format
+        if src == "svg":
+            return ["png", "jpg", "webp", "pdf", "ico", "bmp", "tiff"]
         others = [fmt for fmt in self._all_targets if fmt != src]
         if src in self._all_targets:
             others.append(src)
@@ -173,6 +302,20 @@ class ImageConverter(BaseConverter):
 
     def get_options(self, file_info: FileInfo, target_format: str) -> list[OptionSpec]:
         opts: list[OptionSpec] = []
+
+        if file_info.detected_format == "svg":
+            opts.append(
+                ChoiceOption(
+                    key="svg_dpi",
+                    label_key="opt.svg_dpi",
+                    choices=[
+                        ("72", "72 DPI (1×)"),
+                        ("150", "150 DPI (2× Standard)"),
+                        ("300", "300 DPI (4× High-Res)"),
+                    ],
+                    default="150",
+                )
+            )
 
         if target_format in ("jpg", "webp", "pdf"):
             opts.append(
@@ -184,6 +327,19 @@ class ImageConverter(BaseConverter):
                     default=85,
                     suffix="%",
                     help_key="opt.quality_help",
+                )
+            )
+        if target_format in ("jpg", "webp"):
+            opts.append(
+                IntOption(
+                    key="target_size_kb",
+                    label_key="opt.target_size_kb",
+                    min_value=0,
+                    max_value=50000,
+                    default=0,
+                    step=50,
+                    suffix="KB",
+                    help_key="opt.target_size_kb_help",
                 )
             )
         if target_format == "webp":
@@ -246,7 +402,6 @@ class ImageConverter(BaseConverter):
                 )
             )
 
-        # Rotate / Flip & Resize options
         opts.append(
             ChoiceOption(
                 key="rotate",
@@ -263,7 +418,6 @@ class ImageConverter(BaseConverter):
             )
         )
 
-        # Resize options (available for all image outputs except ICO which has its own sizes)
         if target_format != "ico":
             orig_w = int(file_info.metadata.get("width") or 1280)
             orig_h = int(file_info.metadata.get("height") or 720)
@@ -336,11 +490,8 @@ class ImageConverter(BaseConverter):
         progress_callback: ProgressCallback | None = None,
         cancel_event: threading.Event | None = None,
         ffmpeg_path: str = "",
+        eta_callback: EtaCallback | None = None,
     ) -> list[Path]:
-        from PIL import Image, ImageOps
-
-        ensure_heif_registered()
-
         if cancel_event and cancel_event.is_set():
             raise ConversionCancelledError("Conversion cancelled.")
 
@@ -351,36 +502,44 @@ class ImageConverter(BaseConverter):
         target = task.target_format.lower()
 
         try:
-            with Image.open(task.file_info.path) as raw_img:
-                exif_bytes = raw_img.info.get("exif")
-                img = ImageOps.exif_transpose(raw_img)
-                if progress_callback:
-                    progress_callback(35)
+            svg_dpi = int(opts.get("svg_dpi", "150"))
+            img, exif_bytes = open_image_any(
+                task.file_info.path, task.file_info.detected_format, svg_dpi=svg_dpi
+            )
+            if progress_callback:
+                progress_callback(35)
 
-                if cancel_event and cancel_event.is_set():
-                    raise ConversionCancelledError("Conversion cancelled.")
+            if cancel_event and cancel_event.is_set():
+                raise ConversionCancelledError("Conversion cancelled.")
 
-                img = transform_image(img, opts)
+            img = transform_image(img, opts)
 
-                if target != "ico":
-                    img = resize_image(img, opts)
+            if target != "ico":
+                img = resize_image(img, opts)
 
-                if progress_callback:
-                    progress_callback(65)
+            if progress_callback:
+                progress_callback(65)
 
-                strip_exif = bool(opts.get("strip_exif", False))
-                bg_color = str(opts.get("bg_color", "#FFFFFF"))
+            strip_exif = bool(opts.get("strip_exif", False))
+            bg_color = str(opts.get("bg_color", "#FFFFFF"))
+            target_kb = int(opts.get("target_size_kb", 0) or 0)
 
-                if target == "pdf":
-                    save_images_as_pdf(
-                        [img],
-                        output_path,
-                        page_size=str(opts.get("pdf_page_size", "original")),
-                        quality=int(opts.get("quality", 85)),
-                        bg_hex=bg_color,
+            if target == "pdf":
+                save_images_as_pdf(
+                    [img],
+                    output_path,
+                    page_size=str(opts.get("pdf_page_size", "original")),
+                    quality=int(opts.get("quality", 85)),
+                    bg_hex=bg_color,
+                )
+            elif target == "jpg":
+                out_img = flatten_alpha(img, bg_color)
+                if target_kb > 0:
+                    data = _encode_to_target_size(
+                        out_img, "JPEG", target_kb * 1024, exif_bytes, strip_exif
                     )
-                elif target == "jpg":
-                    out_img = flatten_alpha(img, bg_color)
+                    output_path.write_bytes(data)
+                else:
                     save_kwargs: dict[str, Any] = {
                         "format": "JPEG",
                         "quality": int(opts.get("quality", 85)),
@@ -389,16 +548,22 @@ class ImageConverter(BaseConverter):
                     if exif_bytes and not strip_exif:
                         save_kwargs["exif"] = exif_bytes
                     out_img.save(output_path, **save_kwargs)
-                elif target == "png":
-                    save_kwargs = {
-                        "format": "PNG",
-                        "compress_level": int(opts.get("png_compress_level", 6)),
-                        "optimize": True,
-                    }
-                    if exif_bytes and not strip_exif:
-                        save_kwargs["exif"] = exif_bytes
-                    img.save(output_path, **save_kwargs)
-                elif target == "webp":
+            elif target == "png":
+                save_kwargs = {
+                    "format": "PNG",
+                    "compress_level": int(opts.get("png_compress_level", 6)),
+                    "optimize": True,
+                }
+                if exif_bytes and not strip_exif:
+                    save_kwargs["exif"] = exif_bytes
+                img.save(output_path, **save_kwargs)
+            elif target == "webp":
+                if target_kb > 0 and not bool(opts.get("lossless", False)):
+                    data = _encode_to_target_size(
+                        img, "WEBP", target_kb * 1024, exif_bytes, strip_exif
+                    )
+                    output_path.write_bytes(data)
+                else:
                     save_kwargs = {
                         "format": "WEBP",
                         "quality": int(opts.get("quality", 85)),
@@ -408,25 +573,25 @@ class ImageConverter(BaseConverter):
                     if exif_bytes and not strip_exif:
                         save_kwargs["exif"] = exif_bytes
                     img.save(output_path, **save_kwargs)
-                elif target == "bmp":
-                    flatten_alpha(img, bg_color).save(output_path, format="BMP")
-                elif target == "tiff":
-                    save_kwargs = {"format": "TIFF", "compression": "tiff_deflate"}
-                    if exif_bytes and not strip_exif:
-                        save_kwargs["exif"] = exif_bytes
-                    img.save(output_path, **save_kwargs)
-                elif target == "gif":
-                    img.convert("RGBA").save(output_path, format="GIF")
-                elif target == "ico":
-                    ico_mode = str(opts.get("ico_size", "multi"))
-                    if ico_mode == "multi":
-                        sizes = [(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)]
-                    else:
-                        sz = int(ico_mode)
-                        sizes = [(sz, sz)]
-                    img.convert("RGBA").save(output_path, format="ICO", sizes=sizes)
+            elif target == "bmp":
+                flatten_alpha(img, bg_color).save(output_path, format="BMP")
+            elif target == "tiff":
+                save_kwargs = {"format": "TIFF", "compression": "tiff_deflate"}
+                if exif_bytes and not strip_exif:
+                    save_kwargs["exif"] = exif_bytes
+                img.save(output_path, **save_kwargs)
+            elif target == "gif":
+                img.convert("RGBA").save(output_path, format="GIF")
+            elif target == "ico":
+                ico_mode = str(opts.get("ico_size", "multi"))
+                if ico_mode == "multi":
+                    sizes = [(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)]
                 else:
-                    raise ConversionError(f"Unsupported target image format: {target}")
+                    sz = int(ico_mode)
+                    sizes = [(sz, sz)]
+                img.convert("RGBA").save(output_path, format="ICO", sizes=sizes)
+            else:
+                raise ConversionError(f"Unsupported target image format: {target}")
         except ConversionCancelledError:
             raise
         except ConversionError:

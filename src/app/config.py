@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import json
 import os
 from pathlib import Path
@@ -9,7 +9,7 @@ from i18n.translator import DEFAULT_LANGUAGE, get_translator
 
 APP_NAME = "All-in-one Converter"
 APP_ID = "AllInOneConverter"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.3.0"
 
 
 def get_app_data_dir() -> Path:
@@ -45,8 +45,14 @@ class AppSettings:
     output_mode: str = "same_dir"  # "same_dir" or "custom_dir"
     custom_output_dir: str = ""
     conflict_policy: str = "rename"  # "rename", "overwrite", "skip"
+    naming_template: str = "{name}"  # supports {name}, {target}, {date}, {time}
     max_workers: int = 2
     ffmpeg_path: str = ""
+    check_updates: bool = True
+    preferred_targets: dict[str, str] = field(default_factory=dict)
+    window_width: int = 1100
+    window_height: int = 720
+    splitter_sizes: list[int] = field(default_factory=lambda: [690, 370])
 
     def resolved_output_dir(self) -> Path | None:
         if self.output_mode == "custom_dir" and self.custom_output_dir.strip():
@@ -73,6 +79,27 @@ def load_settings(path: Path | None = None) -> AppSettings:
             filtered["output_mode"] = "same_dir"
         if filtered["conflict_policy"] not in ("rename", "overwrite", "skip"):
             filtered["conflict_policy"] = "rename"
+        tmpl = str(filtered.get("naming_template") or "{name}").strip()
+        filtered["naming_template"] = tmpl if tmpl else "{name}"
+        filtered["check_updates"] = bool(filtered.get("check_updates", True))
+
+        pref = filtered.get("preferred_targets")
+        if isinstance(pref, dict):
+            filtered["preferred_targets"] = {
+                str(k).lower(): str(v).lower() for k, v in pref.items() if k and v
+            }
+        else:
+            filtered["preferred_targets"] = {}
+
+        filtered["window_width"] = max(860, min(3840, int(filtered.get("window_width", 1100))))
+        filtered["window_height"] = max(560, min(2160, int(filtered.get("window_height", 720))))
+
+        split = filtered.get("splitter_sizes")
+        if isinstance(split, list) and len(split) == 2 and all(isinstance(x, int) and x > 100 for x in split):
+            filtered["splitter_sizes"] = [int(split[0]), int(split[1])]
+        else:
+            filtered["splitter_sizes"] = [690, 370]
+
         return AppSettings(**filtered)
     except Exception:
         return AppSettings()

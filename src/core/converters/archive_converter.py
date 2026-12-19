@@ -15,9 +15,9 @@ from core.models import (
     FileInfo,
     OptionSpec,
 )
-from core.registry import BaseConverter, ProgressCallback
+from core.registry import BaseConverter, EtaCallback, ProgressCallback
 
-ARCHIVE_TARGET_FORMATS = ["zip", "7z", "tar.gz", "tar"]
+ARCHIVE_TARGET_FORMATS = ["extract", "zip", "7z", "tar.gz", "tar"]
 
 
 def _is_within_directory(base: Path, target: Path) -> bool:
@@ -156,7 +156,7 @@ class ArchiveConverter(BaseConverter):
         return [fmt for fmt in ARCHIVE_TARGET_FORMATS if fmt != src]
 
     def get_options(self, file_info: FileInfo, target_format: str) -> list[OptionSpec]:
-        if target_format.lower() == "tar":
+        if target_format.lower() in ("tar", "extract"):
             return []
         return [
             ChoiceOption(
@@ -179,12 +179,29 @@ class ArchiveConverter(BaseConverter):
         progress_callback: ProgressCallback | None = None,
         cancel_event: threading.Event | None = None,
         ffmpeg_path: str = "",
+        eta_callback: EtaCallback | None = None,
     ) -> list[Path]:
         if cancel_event and cancel_event.is_set():
             raise ConversionCancelledError("Conversion cancelled.")
 
         if progress_callback:
             progress_callback(10)
+
+        if task.target_format.lower() == "extract":
+            try:
+                output_path.mkdir(parents=True, exist_ok=True)
+                _safe_extract_archive(
+                    task.file_info.path, task.file_info.detected_format, output_path
+                )
+            except ConversionCancelledError:
+                raise
+            except ConversionError:
+                raise
+            except Exception as exc:
+                raise ConversionError(f"Archive extraction failed: {exc}") from exc
+            if progress_callback:
+                progress_callback(100)
+            return [output_path]
 
         try:
             with tempfile.TemporaryDirectory(prefix="aio_arc_") as tmp:

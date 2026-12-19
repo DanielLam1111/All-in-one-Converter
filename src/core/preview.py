@@ -53,8 +53,25 @@ def _make_checkerboard_composite(img) -> bytes:
     return buf.getvalue()
 
 
-def _preview_image(path: Path, max_w: int, max_h: int) -> PreviewResult:
+def _preview_image(path: Path, max_w: int, max_h: int, detected_format: str = "") -> PreviewResult:
     from PIL import Image, ImageOps
+
+    if detected_format == "svg" or path.suffix.lower() == ".svg":
+        try:
+            import pymupdf
+
+            with pymupdf.open(str(path)) as doc:
+                if len(doc) == 0:
+                    return PreviewResult(kind="none")
+                page = doc[0]
+                rect = page.rect
+                scale = min(max_w / max(1.0, rect.width), max_h / max(1.0, rect.height), 4.0)
+                scale = max(0.3, scale)
+                pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=True)
+                img = Image.frombytes("RGBA", [pix.width, pix.height], pix.samples)
+                return PreviewResult(kind="image", image_bytes=_make_checkerboard_composite(img))
+        except Exception:
+            return PreviewResult(kind="none")
 
     ensure_heif_registered()
     try:
@@ -224,17 +241,65 @@ def _preview_text_or_data(file_info: FileInfo) -> PreviewResult:
         return PreviewResult(kind="none")
 
 
+def _fmt_bytes(n: int) -> str:
+    size = float(max(0, n))
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024.0 or unit == "GB":
+            return f"{int(size)} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024.0
+    return f"{n} B"
+
+
+def _preview_archive(file_info: FileInfo) -> PreviewResult:
+    fmt = file_info.detected_format
+    path = file_info.path
+    entries: list[tuple[str, int]] = []
+    try:
+        if fmt == "zip":
+            import zipfile
+
+            with zipfile.ZipFile(path, "r") as zf:
+                for info in zf.infolist():
+                    if not info.is_dir():
+                        entries.append((info.filename, info.file_size))
+        elif fmt in ("tar", "tar.gz"):
+            import tarfile
+
+            mode = "r:gz" if fmt == "tar.gz" else "r:*"
+            with tarfile.open(path, mode) as tf:
+                for m in tf.getmembers():
+                    if m.isfile():
+                        entries.append((m.name, m.size))
+        elif fmt == "7z":
+            import py7zr
+
+            with py7zr.SevenZipFile(path, mode="r") as sz:
+                for info in sz.list():
+                    if not info.is_directory:
+                        entries.append((info.filename, info.uncompressed))
+        else:
+            return PreviewResult(kind="none")
+    except Exception:
+        return PreviewResult(kind="none")
+
+    if not entries:
+        return PreviewResult(kind="none")
+
+    max_show = 18
+    lines = [f"{name}  ({_fmt_bytes(sz)})" for name, sz in entries[:max_show]]
+    if len(entries) > max_show:
+        lines.append(f"… +{len(entries) - max_show} more files (total: {len(entries)})")
+    return PreviewResult(kind="text", text="\n".join(lines))
+
+
 def generate_preview(
     file_info: FileInfo,
     ffmpeg_path: str = "",
     max_width: int = 420,
     max_height: int = 180,
 ) -> PreviewResult:
-    """Generate a cached visual or text preview for previewable file types.
-
-    Archives (zip/7z/tar/tar.gz) and unknown binary files intentionally return kind="none".
-    """
-    if file_info.category in (FileCategory.ARCHIVE, FileCategory.UNKNOWN):
+    """Generate a cached visual or text preview for previewable file types."""
+    if file_info.category == FileCategory.UNKNOWN:
         return PreviewResult(kind="none")
 
     try:
@@ -248,13 +313,17 @@ def generate_preview(
         return cached
 
     if file_info.category == FileCategory.IMAGE:
-        result = _preview_image(file_info.path, max_width, max_height)
+        result = _preview_image(
+            file_info.path, max_width, max_height, detected_format=file_info.detected_format
+        )
     elif file_info.category == FileCategory.VIDEO:
         result = _preview_video(file_info, max_width, max_height, ffmpeg_path=ffmpeg_path)
     elif file_info.category == FileCategory.AUDIO:
         result = _preview_audio(file_info, max_width, max_height, ffmpeg_path=ffmpeg_path)
     elif file_info.detected_format == "pdf":
         result = _preview_pdf(file_info.path, max_width, max_height)
+    elif file_info.category == FileCategory.ARCHIVE:
+        result = _preview_archive(file_info)
     elif file_info.category in (FileCategory.DOCUMENT, FileCategory.DATA):
         result = _preview_text_or_data(file_info)
     else:

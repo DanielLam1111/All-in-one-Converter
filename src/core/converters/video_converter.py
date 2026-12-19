@@ -26,7 +26,7 @@ from core.models import (
     SliderOption,
     TextOption,
 )
-from core.registry import BaseConverter, ProgressCallback
+from core.registry import BaseConverter, EtaCallback, ProgressCallback
 
 VIDEO_TARGET_FORMATS = ["mp4", "mkv", "webm", "mov", "avi", "gif"]
 SNAPSHOT_TARGET_FORMATS = ["png", "jpg"]
@@ -228,6 +228,16 @@ class VideoConverter(BaseConverter):
                 default=23,
                 help_key="opt.video_crf_help",
             ),
+            IntOption(
+                key="target_size_mb",
+                label_key="opt.target_size_mb",
+                min_value=0,
+                max_value=10000,
+                default=0,
+                step=1,
+                suffix="MB",
+                help_key="opt.target_size_mb_help",
+            ),
             ChoiceOption(
                 key="preset",
                 label_key="opt.encoding_preset",
@@ -279,11 +289,13 @@ class VideoConverter(BaseConverter):
         resolved_codec: str,
         pre_trim: list[str],
         post_trim: list[str],
+        eff_dur: float | None = None,
     ) -> list[str]:
         args: list[str] = [*pre_trim, "-i", str(input_path), *post_trim]
         res = str(opts.get("resolution", "original"))
         fps = str(opts.get("fps", "original"))
         vcodec = resolved_codec
+        target_mb = int(opts.get("target_size_mb", 0) or 0)
 
         vf_filters: list[str] = []
         if res == "custom":
@@ -298,7 +310,7 @@ class VideoConverter(BaseConverter):
         if fps != "original":
             vf_filters.append(f"fps={fps}")
 
-        if vcodec == "copy" and vf_filters:
+        if vcodec == "copy" and (vf_filters or target_mb > 0):
             vcodec = "libx264"
 
         if vf_filters:
@@ -306,10 +318,38 @@ class VideoConverter(BaseConverter):
 
         args.extend(["-c:v", vcodec])
 
+        audio_mode = str(opts.get("audio_mode", "aac"))
+        audio_kbps = 0 if audio_mode == "mute" else (128 if audio_mode == "libopus" else 192)
+        if target_mb > 0 and eff_dur and eff_dur > 0.2:
+            # Reserve 6% container overhead; scale audio down if target budget is very tight
+            total_kbps = int((target_mb * 8192.0 * 0.94) / eff_dur)
+            if audio_kbps > 0 and total_kbps < 400:
+                audio_kbps = 96
+            target_v_kbps = max(120, total_kbps - audio_kbps)
+        else:
+            target_v_kbps = 0
+
         if vcodec != "copy":
             crf = int(opts.get("crf", 23))
             preset = str(opts.get("preset", "medium"))
-            if vcodec in ("libx264", "libx265"):
+            if target_v_kbps > 0:
+                args.extend(
+                    [
+                        "-b:v",
+                        f"{target_v_kbps}k",
+                        "-maxrate",
+                        f"{int(target_v_kbps * 1.25)}k",
+                        "-bufsize",
+                        f"{int(target_v_kbps * 2)}k",
+                        "-pix_fmt",
+                        "yuv420p",
+                    ]
+                )
+                if vcodec in ("libx264", "libx265"):
+                    args.extend(["-preset", preset])
+                    if vcodec == "libx265" and fmt in ("mp4", "mov"):
+                        args.extend(["-tag:v", "hvc1"])
+            elif vcodec in ("libx264", "libx265"):
                 args.extend(["-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p"])
                 if vcodec == "libx265" and fmt in ("mp4", "mov"):
                     args.extend(["-tag:v", "hvc1"])
@@ -328,17 +368,16 @@ class VideoConverter(BaseConverter):
                 qscale = max(2, min(31, int(round(crf / 1.5))))
                 args.extend(["-q:v", str(qscale)])
 
-        audio_mode = str(opts.get("audio_mode", "aac"))
         if audio_mode == "mute":
             args.append("-an")
         elif audio_mode == "copy":
             args.extend(["-c:a", "copy"])
         elif audio_mode == "libopus":
-            args.extend(["-c:a", "libopus", "-b:a", "128k"])
+            args.extend(["-c:a", "libopus", "-b:a", f"{audio_kbps or 128}k"])
         elif audio_mode == "libmp3lame":
-            args.extend(["-c:a", "libmp3lame", "-b:a", "192k"])
+            args.extend(["-c:a", "libmp3lame", "-b:a", f"{audio_kbps or 192}k"])
         else:
-            args.extend(["-c:a", "aac", "-b:a", "192k"])
+            args.extend(["-c:a", "aac", "-b:a", f"{audio_kbps or 192}k"])
 
         if fmt in ("mp4", "mov"):
             args.extend(["-movflags", "+faststart"])
@@ -353,6 +392,7 @@ class VideoConverter(BaseConverter):
         progress_callback: ProgressCallback | None = None,
         cancel_event: threading.Event | None = None,
         ffmpeg_path: str = "",
+        eta_callback: EtaCallback | None = None,
     ) -> list[Path]:
         fmt = task.target_format.lower()
         opts = task.options
@@ -375,6 +415,7 @@ class VideoConverter(BaseConverter):
                 progress_callback=progress_callback,
                 cancel_event=cancel_event,
                 configured_ffmpeg_path=ffmpeg_path,
+                eta_callback=eta_callback,
             )
             return [output_path]
 
@@ -389,7 +430,6 @@ class VideoConverter(BaseConverter):
                 args.extend(["-vf", f"scale=-2:{res}"])
             if fmt == "jpg":
                 q = int(opts.get("quality", 90))
-                # Map 1..100 quality to FFmpeg q:v 31..2
                 qv = max(2, min(31, int(round(31 - (q / 100.0) * 29))))
                 args.extend(["-q:v", str(qv)])
             args.append(str(output_path))
@@ -429,6 +469,7 @@ class VideoConverter(BaseConverter):
                 progress_callback=progress_callback,
                 cancel_event=cancel_event,
                 configured_ffmpeg_path=ffmpeg_path,
+                eta_callback=eta_callback,
             )
             return [output_path]
 
@@ -443,7 +484,14 @@ class VideoConverter(BaseConverter):
             if gpu_enc:
                 try:
                     gpu_args = self._build_video_args(
-                        task.file_info.path, output_path, fmt, opts, gpu_enc, pre_trim, post_trim
+                        task.file_info.path,
+                        output_path,
+                        fmt,
+                        opts,
+                        gpu_enc,
+                        pre_trim,
+                        post_trim,
+                        eff_dur=eff_dur,
                     )
                     run_ffmpeg_with_progress(
                         args=gpu_args,
@@ -451,17 +499,24 @@ class VideoConverter(BaseConverter):
                         progress_callback=progress_callback,
                         cancel_event=cancel_event,
                         configured_ffmpeg_path=ffmpeg_path,
+                        eta_callback=eta_callback,
                     )
                     return [output_path]
                 except ConversionError:
-                    # Seamless CPU fallback if GPU fails on an unusual stream/profile
                     pass
             resolved_codec = "libx264"
         else:
             resolved_codec = requested_codec
 
         args = self._build_video_args(
-            task.file_info.path, output_path, fmt, opts, resolved_codec, pre_trim, post_trim
+            task.file_info.path,
+            output_path,
+            fmt,
+            opts,
+            resolved_codec,
+            pre_trim,
+            post_trim,
+            eff_dur=eff_dur,
         )
         run_ffmpeg_with_progress(
             args=args,
@@ -469,5 +524,6 @@ class VideoConverter(BaseConverter):
             progress_callback=progress_callback,
             cancel_event=cancel_event,
             configured_ffmpeg_path=ffmpeg_path,
+            eta_callback=eta_callback,
         )
         return [output_path]
