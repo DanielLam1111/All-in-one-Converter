@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Packaging / Build outputs
+build/
+dist/
+Output/
+*.spec
+!AllInOneConverter.spec
+
+# Bundled binaries (download or place locally before building release)
+bin/*.exe
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

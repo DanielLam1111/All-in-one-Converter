@@ -1,0 +1,324 @@
+from __future__ import annotations
+
+from pathlib import Path
+import threading
+
+from core.converters.audio_converter import (
+    AUDIO_TARGET_FORMATS,
+    build_audio_ffmpeg_args,
+    get_audio_options,
+)
+from core.ffmpeg_utils import run_ffmpeg_with_progress
+from core.models import (
+    ChoiceOption,
+    ConversionError,
+    ConversionTask,
+    FileCategory,
+    FileInfo,
+    IntOption,
+    OptionSpec,
+    SliderOption,
+)
+from core.registry import BaseConverter, ProgressCallback
+
+VIDEO_TARGET_FORMATS = ["mp4", "mkv", "webm", "mov", "avi", "gif"]
+
+
+class VideoConverter(BaseConverter):
+    name = "video"
+    category = FileCategory.VIDEO
+    supported_inputs = {
+        "mp4",
+        "mkv",
+        "mov",
+        "avi",
+        "webm",
+        "hevc",
+        "flv",
+        "wmv",
+        "m4v",
+        "ts",
+        "mts",
+        "mpeg",
+        "mpg",
+        "3gp",
+    }
+
+    def get_target_formats(self, file_info: FileInfo) -> list[str]:
+        src = file_info.detected_format
+        video_targets = [fmt for fmt in VIDEO_TARGET_FORMATS if fmt != src]
+        if src in VIDEO_TARGET_FORMATS:
+            video_targets.append(src)
+        # Cross-category: allow extracting audio to any supported audio format
+        return video_targets + list(AUDIO_TARGET_FORMATS)
+
+    def get_options(self, file_info: FileInfo, target_format: str) -> list[OptionSpec]:
+        fmt = target_format.lower()
+
+        # Cross-category video -> audio extraction
+        if fmt in AUDIO_TARGET_FORMATS:
+            return get_audio_options(fmt)
+
+        # Video -> animated GIF
+        if fmt == "gif":
+            return [
+                ChoiceOption(
+                    key="gif_fps",
+                    label_key="opt.fps",
+                    choices=[
+                        ("10", "10 FPS"),
+                        ("12", "12 FPS"),
+                        ("15", "15 FPS"),
+                        ("20", "20 FPS"),
+                        ("24", "24 FPS"),
+                    ],
+                    default="12",
+                ),
+                ChoiceOption(
+                    key="gif_width",
+                    label_key="opt.gif_width",
+                    choices=[
+                        ("original", "opt.keep_original"),
+                        ("720", "720 px"),
+                        ("480", "480 px"),
+                        ("320", "320 px"),
+                    ],
+                    default="480",
+                ),
+            ]
+
+        orig_w = int(file_info.metadata.get("width") or 1920)
+        orig_h = int(file_info.metadata.get("height") or 1080)
+
+        if fmt == "webm":
+            codec_choices = [("libvpx-vp9", "VP9")]
+            default_codec = "libvpx-vp9"
+            audio_choices = [
+                ("libopus", "Opus (Recommended)"),
+                ("mute", "opt.audio_mute"),
+            ]
+            default_audio = "libopus"
+        elif fmt == "avi":
+            codec_choices = [
+                ("libx264", "H.264 (AVC)"),
+                ("mpeg4", "MPEG-4"),
+            ]
+            default_codec = "libx264"
+            audio_choices = [
+                ("libmp3lame", "MP3"),
+                ("copy", "opt.audio_copy"),
+                ("mute", "opt.audio_mute"),
+            ]
+            default_audio = "libmp3lame"
+        else:
+            codec_choices = [
+                ("libx264", "H.264 (AVC)"),
+                ("libx265", "H.265 (HEVC)"),
+                ("copy", "opt.stream_copy"),
+            ]
+            default_codec = "libx264"
+            audio_choices = [
+                ("aac", "AAC"),
+                ("copy", "opt.audio_copy"),
+                ("mute", "opt.audio_mute"),
+            ]
+            default_audio = "aac"
+
+        return [
+            ChoiceOption(
+                key="resolution",
+                label_key="opt.resolution",
+                choices=[
+                    ("original", "opt.keep_original"),
+                    ("2160", "4K (2160p)"),
+                    ("1080", "1080p (Full HD)"),
+                    ("720", "720p (HD)"),
+                    ("480", "480p (SD)"),
+                    ("360", "360p"),
+                    ("custom", "opt.custom_dimensions"),
+                ],
+                default="original",
+            ),
+            IntOption(
+                key="custom_width",
+                label_key="opt.width",
+                min_value=64,
+                max_value=7680,
+                default=orig_w,
+                step=2,
+                suffix="px",
+                depends_on=("resolution", "custom"),
+            ),
+            IntOption(
+                key="custom_height",
+                label_key="opt.height",
+                min_value=64,
+                max_value=4320,
+                default=orig_h,
+                step=2,
+                suffix="px",
+                depends_on=("resolution", "custom"),
+            ),
+            ChoiceOption(
+                key="video_codec",
+                label_key="opt.video_codec",
+                choices=codec_choices,
+                default=default_codec,
+            ),
+            SliderOption(
+                key="crf",
+                label_key="opt.video_crf",
+                min_value=14,
+                max_value=38,
+                default=23,
+                help_key="opt.video_crf_help",
+            ),
+            ChoiceOption(
+                key="preset",
+                label_key="opt.encoding_preset",
+                choices=[
+                    ("ultrafast", "opt.preset_ultrafast"),
+                    ("fast", "opt.preset_fast"),
+                    ("medium", "opt.preset_medium"),
+                    ("slow", "opt.preset_slow"),
+                ],
+                default="medium",
+            ),
+            ChoiceOption(
+                key="fps",
+                label_key="opt.fps",
+                choices=[
+                    ("original", "opt.keep_original"),
+                    ("60", "60 FPS"),
+                    ("30", "30 FPS"),
+                    ("24", "24 FPS"),
+                ],
+                default="original",
+            ),
+            ChoiceOption(
+                key="audio_mode",
+                label_key="opt.audio_track",
+                choices=audio_choices,
+                default=default_audio,
+            ),
+        ]
+
+    def convert(
+        self,
+        task: ConversionTask,
+        output_path: Path,
+        progress_callback: ProgressCallback | None = None,
+        cancel_event: threading.Event | None = None,
+        ffmpeg_path: str = "",
+    ) -> list[Path]:
+        fmt = task.target_format.lower()
+        opts = task.options
+        duration = task.file_info.metadata.get("duration")
+        dur_float = float(duration) if duration else None
+
+        # Cross-category video -> audio
+        if fmt in AUDIO_TARGET_FORMATS:
+            args = build_audio_ffmpeg_args(
+                input_path=task.file_info.path,
+                output_path=output_path,
+                target_format=fmt,
+                options=opts,
+                strip_video=True,
+            )
+            run_ffmpeg_with_progress(
+                args=args,
+                duration_sec=dur_float,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+                configured_ffmpeg_path=ffmpeg_path,
+            )
+            return [output_path]
+
+        # Video -> GIF
+        if fmt == "gif":
+            gif_fps = str(opts.get("gif_fps", "12"))
+            gif_w = str(opts.get("gif_width", "480"))
+            scale_expr = f"scale={gif_w}:-1:flags=lanczos," if gif_w != "original" else ""
+            vf = (
+                f"fps={gif_fps},{scale_expr}"
+                "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
+            )
+            args = ["-i", str(task.file_info.path), "-vf", vf, "-loop", "0", str(output_path)]
+            run_ffmpeg_with_progress(
+                args=args,
+                duration_sec=dur_float,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+                configured_ffmpeg_path=ffmpeg_path,
+            )
+            return [output_path]
+
+        if fmt not in VIDEO_TARGET_FORMATS:
+            raise ConversionError(f"Unsupported target video format: {fmt}")
+
+        args: list[str] = ["-i", str(task.file_info.path)]
+        res = str(opts.get("resolution", "original"))
+        fps = str(opts.get("fps", "original"))
+        vcodec = str(opts.get("video_codec", "libx264"))
+
+        vf_filters: list[str] = []
+        if res == "custom":
+            cw = max(64, int(opts.get("custom_width", 1280)))
+            ch = max(64, int(opts.get("custom_height", 720)))
+            # Ensure even dimensions for yuv420p compatibility
+            cw -= cw % 2
+            ch -= ch % 2
+            vf_filters.append(f"scale={cw}:{ch}")
+        elif res != "original":
+            vf_filters.append(f"scale=-2:{res}")
+
+        if fps != "original":
+            vf_filters.append(f"fps={fps}")
+
+        # Stream copy is incompatible with filters; fall back to libx264 if filters are active
+        if vcodec == "copy" and vf_filters:
+            vcodec = "libx264"
+
+        if vf_filters:
+            args.extend(["-vf", ",".join(vf_filters)])
+
+        args.extend(["-c:v", vcodec])
+
+        if vcodec != "copy":
+            crf = int(opts.get("crf", 23))
+            preset = str(opts.get("preset", "medium"))
+            if vcodec in ("libx264", "libx265"):
+                args.extend(["-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p"])
+                if vcodec == "libx265" and fmt in ("mp4", "mov"):
+                    args.extend(["-tag:v", "hvc1"])
+            elif vcodec == "libvpx-vp9":
+                args.extend(["-crf", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p"])
+            elif vcodec == "mpeg4":
+                qscale = max(2, min(31, int(round(crf / 1.5))))
+                args.extend(["-q:v", str(qscale)])
+
+        audio_mode = str(opts.get("audio_mode", "aac"))
+        if audio_mode == "mute":
+            args.append("-an")
+        elif audio_mode == "copy":
+            args.extend(["-c:a", "copy"])
+        elif audio_mode == "libopus":
+            args.extend(["-c:a", "libopus", "-b:a", "128k"])
+        elif audio_mode == "libmp3lame":
+            args.extend(["-c:a", "libmp3lame", "-b:a", "192k"])
+        else:
+            args.extend(["-c:a", "aac", "-b:a", "192k"])
+
+        if fmt in ("mp4", "mov"):
+            args.extend(["-movflags", "+faststart"])
+
+        args.append(str(output_path))
+
+        run_ffmpeg_with_progress(
+            args=args,
+            duration_sec=dur_float,
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
+            configured_ffmpeg_path=ffmpeg_path,
+        )
+        return [output_path]
